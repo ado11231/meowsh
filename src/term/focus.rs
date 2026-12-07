@@ -1,7 +1,9 @@
 //! Focus reports: the terminal saying, in the keyboard input, that its window was focused
 //! or left.
 
-use super::escape::{FOCUS_GAINED, FOCUS_LOST};
+use super::escape::{FOCUS_GAINED, FOCUS_LOST, FOCUS_REPORTS_OFF, FOCUS_REPORTS_ON};
+use anyhow::{Context, Result};
+use std::io::Write;
 
 /// A change in whether the window is focused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +20,32 @@ impl Focus {
             Self::Lost => FOCUS_LOST,
         }
     }
+}
+
+/// Keeps the terminal's focus reports on while it lives, and turns them off when dropped.
+pub struct FocusReportsGuard;
+
+impl FocusReportsGuard {
+    /// Turns focus reports on.
+    pub fn enable(output: &mut impl Write) -> Result<Self> {
+        write_code(output, FOCUS_REPORTS_ON)?;
+        Ok(Self)
+    }
+}
+
+impl Drop for FocusReportsGuard {
+    fn drop(&mut self) {
+        // Like the bar, this writes to the real terminal directly, & a failure during
+        // cleanup has nowhere to go.
+        let _ = write_code(&mut std::io::stdout(), FOCUS_REPORTS_OFF);
+    }
+}
+
+fn write_code(output: &mut impl Write, code: &str) -> Result<()> {
+    output
+        .write_all(code.as_bytes())
+        .and_then(|()| output.flush())
+        .context("could not set focus reports")
 }
 
 /// Adds `keys` to `kept` & returns the focus reports in them, oldest first. The reports are
@@ -58,6 +86,17 @@ mod tests {
         let mut kept = Vec::new();
         let reports = take_focus_reports(keys.as_bytes(), pass_on, &mut kept);
         (reports, String::from_utf8_lossy(&kept).into_owned())
+    }
+
+    #[test]
+    fn the_guard_turns_focus_reports_on() -> Result<()> {
+        let mut output = Vec::new();
+
+        // Forgotten, so the test does not write to its own terminal when it ends.
+        std::mem::forget(FocusReportsGuard::enable(&mut output)?);
+
+        assert_eq!(output, FOCUS_REPORTS_ON.as_bytes());
+        Ok(())
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::art::library::Library;
 use crate::env::{MEOWSH_TTY, TERM_PROGRAM};
 use crate::term::bar::{BarGuard, Layout};
 use crate::term::filter::OutputFilter;
-use crate::term::focus::Focus;
+use crate::term::focus::{Focus, FocusReportsGuard};
 use crate::term::painter::{BarArea, DrawingWay, Painter};
 use crate::term::pty::{ShellGuard, open_pty, resize_pty, spawn_shell};
 use crate::term::raw;
@@ -63,6 +63,7 @@ pub struct Session {
     signals: Signals,
     // Dropped before raw mode ends, so the bar is given back in the same mode it was kept.
     bar: BarGuard,
+    _focus_reports: FocusReportsGuard,
     _raw_mode: raw::RawModeGuard,
 }
 
@@ -91,6 +92,7 @@ impl Session {
 
         let raw_mode = raw::RawModeGuard::enable()?;
         let bar = BarGuard::enter(layout, &mut std::io::stdout())?;
+        let focus_reports = FocusReportsGuard::enable(&mut std::io::stdout())?;
         let shell = ShellGuard {
             child: spawn_shell(&pty, command)?,
         };
@@ -104,6 +106,7 @@ impl Session {
             writer,
             signals,
             bar,
+            _focus_reports: focus_reports,
             _raw_mode: raw_mode,
         })
     }
