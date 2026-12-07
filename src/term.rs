@@ -9,6 +9,7 @@
 //! * `picture`: the kitty picture codes that show & remove pictures.
 //! * `pty`: opens the PTY and starts the shell in it, or starts the shell directly.
 //! * `raw`: the real terminal's raw mode, size, name, and signals.
+//! * `shell_mark`: the marks Meowsh's own shell prints, read back out of its output.
 
 pub mod bar;
 pub mod escape;
@@ -18,5 +19,6 @@ pub mod painter;
 pub mod picture;
 pub mod pty;
 pub mod raw;
+pub mod shell_mark;
 #[cfg(test)]
 pub mod test_terminal;

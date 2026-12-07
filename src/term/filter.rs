@@ -1,8 +1,9 @@
 //! Passes the shell's output on, changing only codes that would reach the bar.
 //!
 //! Scroll limits and cursor moves are stopped above the bar. Clears, screen switches and
-//! resets are passed on and noted, so the bar can be drawn again. Everything else passes
-//! through unchanged, and a code split across two reads is held until it ends.
+//! resets are passed on and noted, so the bar can be drawn again. Meowsh's shell marks are
+//! taken out and kept for the main loop. Everything else passes through unchanged, and a
+//! code split across two reads is held until it ends.
 
 use super::bar::{Layout, limit_scrolling};
 use super::escape::{
@@ -11,6 +12,7 @@ use super::escape::{
     ROW_POSITION, SAVE_CURSOR, SCROLL_REGION, SOFT_RESET, SOFT_RESET_MARKER, SUBSTITUTE,
     SYNCHRONIZED_OUTPUT_MODE,
 };
+use super::shell_mark::ShellMark;
 use vte::{Params, Parser, Perform};
 
 /// Watches the shell's output on its way to the real terminal.
@@ -25,6 +27,8 @@ pub struct OutputFilter {
     shell_rows: Option<u16>,
     bar_wiped: bool,
     screen_held: bool,
+    /// The shell marks read since the last `take_marks`, oldest first.
+    marks: Vec<ShellMark>,
 }
 
 impl OutputFilter {
@@ -37,6 +41,7 @@ impl OutputFilter {
             shell_rows: shell_rows(layout),
             bar_wiped: false,
             screen_held: false,
+            marks: Vec::new(),
         }
     }
 
@@ -57,6 +62,7 @@ impl OutputFilter {
                 control_inside: None,
                 bar_wiped: false,
                 screen_held: None,
+                mark: None,
             };
             self.parser
                 .advance(&mut watcher, std::slice::from_ref(&byte));
@@ -64,6 +70,9 @@ impl OutputFilter {
             self.bar_wiped |= watcher.bar_wiped;
             if let Some(held) = watcher.screen_held {
                 self.screen_held = held;
+            }
+            if let Some(mark) = watcher.mark {
+                self.marks.push(mark);
             }
             if let Some(control) = watcher.control_inside {
                 self.controls_inside.push(control);
@@ -91,6 +100,11 @@ impl OutputFilter {
     /// again.
     pub fn take_bar_wiped(&mut self) -> bool {
         std::mem::take(&mut self.bar_wiped)
+    }
+
+    /// The shell marks read since the last call, oldest first.
+    pub fn take_marks(&mut self) -> Vec<ShellMark> {
+        std::mem::take(&mut self.marks)
     }
 
     /// Whether a program is holding the screen still while it draws.
@@ -122,6 +136,7 @@ struct CodeWatcher {
     control_inside: Option<u8>,
     bar_wiped: bool,
     screen_held: Option<bool>,
+    mark: Option<ShellMark>,
 }
 
 impl CodeWatcher {
@@ -208,8 +223,15 @@ impl Perform for CodeWatcher {
         self.ending = Some(Ending::Unchanged);
     }
 
-    fn osc_dispatch(&mut self, _params: &[&[u8]], _bell_terminated: bool) {
-        self.ending = Some(Ending::Unchanged);
+    fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        let ending = if ShellMark::is_mark(params) {
+            // The mark is only for Meowsh, so the terminal never sees it.
+            self.mark = ShellMark::read(params);
+            Ending::Replaced(String::new())
+        } else {
+            Ending::Unchanged
+        };
+        self.ending = Some(ending);
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
@@ -260,6 +282,7 @@ fn limit_scrolling_in_place(shell_rows: u16) -> String {
 mod tests {
     use super::*;
     use crate::term::bar::{BAR_ROWS, MIN_SHELL_ROWS};
+    use crate::term::escape::{BELL, OSC, PROMPT_MARK};
 
     /// A window tall enough for the bar.
     const WINDOW_ROWS: u16 = 24;
@@ -295,7 +318,7 @@ mod tests {
             "plain text\r\nand a second line\r\n".to_owned(),
             format!("{CSI}1;31mred{CSI}0m {CSI}10;5H{CSI}5{ROW_POSITION}{CSI}K"),
             format!("{CSI}?25l{CSI}?25h{CSI}1{ERASE_SCREEN}"),
-            "\x1b]0;window title\x07\x1b]7701;0\x07\x1b]8;;https://example.com\x1b\\".to_owned(),
+            "\x1b]0;window title\x07\x1b]8;;https://example.com\x1b\\".to_owned(),
             "\x1b_Ga=T,f=100;AAAA\x1b\\\x1bP+q544e\x1b\\".to_owned(),
             "snowman \u{2603} cat \u{1F408}".to_owned(),
             "\x1b(B\x1b=\x1b>\x07\x08\t".to_owned(),
@@ -490,5 +513,61 @@ mod tests {
         let output = filtered(&mut filter, &format!("{CSI}{SCROLL_REGION}"));
 
         assert_eq!(output, format!("{CSI}1;{}{SCROLL_REGION}", 40 - BAR_ROWS));
+    }
+
+    fn prompt_mark(status: &str) -> String {
+        format!("{OSC}{PROMPT_MARK};{status}{BELL}")
+    }
+
+    #[test]
+    fn a_prompt_mark_is_taken_out_and_kept() {
+        let mut filter = with_bar();
+
+        let output = filtered(&mut filter, &format!("done\r\n{}$ ", prompt_mark("1")));
+
+        assert_eq!(output, "done\r\n$ ");
+        assert_eq!(filter.take_marks(), [ShellMark::Prompt { exit_status: 1 }]);
+        assert_eq!(filter.take_marks(), []);
+    }
+
+    #[test]
+    fn a_split_prompt_mark_is_kept_once_it_ends() {
+        let mark = prompt_mark("0");
+        let (start, end) = mark.split_at(4);
+        let mut filter = with_bar();
+
+        let outputs = run(&mut filter, &[start.as_bytes(), end.as_bytes()]);
+
+        assert_eq!(outputs, [Vec::<u8>::new(), Vec::new()]);
+        assert_eq!(filter.take_marks(), [ShellMark::Prompt { exit_status: 0 }]);
+    }
+
+    #[test]
+    fn a_broken_prompt_mark_is_taken_out_but_not_kept() {
+        let mut filter = with_bar();
+
+        let output = filtered(&mut filter, &prompt_mark("one"));
+
+        assert_eq!(output, "");
+        assert_eq!(filter.take_marks(), []);
+    }
+
+    #[test]
+    fn prompt_marks_are_kept_without_a_bar_too() {
+        let mut filter = OutputFilter::new(Layout::new(MIN_SHELL_ROWS));
+
+        let output = filtered(
+            &mut filter,
+            &format!("{}{}", prompt_mark("0"), prompt_mark("2")),
+        );
+
+        assert_eq!(output, "");
+        assert_eq!(
+            filter.take_marks(),
+            [
+                ShellMark::Prompt { exit_status: 0 },
+                ShellMark::Prompt { exit_status: 2 },
+            ]
+        );
     }
 }

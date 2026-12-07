@@ -1,7 +1,8 @@
 //! Terminal codes, named so the code that sends or reads them reads in plain words.
 
 /// The OSC number of the prompt mark. Meowsh's shell prints `ESC ] 7701 ; status BEL`
-/// before each prompt, after a command ran. Terminals ignore OSC numbers they do not know.
+/// before each prompt, after a command ran. The output filter takes it out, so the terminal
+/// never sees it.
 pub const PROMPT_MARK: &str = "7701";
 
 /// Starts an OSC sequence, such as a window title or the prompt mark.
