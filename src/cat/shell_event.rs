@@ -5,6 +5,8 @@ use std::time::Duration;
 /// Something that happened in the shell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShellEvent {
+    /// Keys were typed.
+    Typed,
     /// A command started.
     CommandStarted {
         /// The first word of the command line. The rest is never known.

@@ -35,10 +35,19 @@ const DRAW_PAUSE: Duration = Duration::from_millis(30);
 /// The error when every helper thread is gone before the shell's output ended.
 const QUEUE_CLOSED: &str = "session event queue closed unexpectedly";
 
-/// A shell mark & when the main loop read it.
+/// Something the main loop heard that the bar may react to.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HeardMark {
-    pub mark: ShellMark,
+pub enum Happening {
+    /// A shell mark, read out of the shell's output.
+    Mark(ShellMark),
+    /// Keys were typed.
+    Typed,
+}
+
+/// A happening & when the main loop heard it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard {
+    pub happening: Happening,
     pub at: Instant,
 }
 
@@ -137,8 +146,8 @@ impl Session {
                 resize_pty(master.as_ref(), layout.shell_size(size))?;
                 Ok(layout)
             },
-            |output, wiped, marks| {
-                for heard in marks {
+            |output, wiped, heard| {
+                for heard in heard {
                     show.hear(&watcher.event(heard));
                 }
                 let size = raw::read_size()?;
@@ -204,7 +213,7 @@ fn forward_session<W: Write>(
     output: W,
     filter: OutputFilter,
     resize: impl FnMut(&mut W) -> Result<Layout>,
-    draw: impl FnMut(&mut W, bool, Vec<HeardMark>) -> Result<Option<Duration>>,
+    draw: impl FnMut(&mut W, bool, Vec<Heard>) -> Result<Option<Duration>>,
 ) -> Result<()> {
     // The input thread may stay blocked on stdin, so it is not joined.
     let _input_thread = start_input_thread(writer, sender.clone())?;
@@ -220,8 +229,9 @@ fn forward_session<W: Write>(
 ///
 /// Shell output passes through `filter` on its way out. `resize` shares the rows again after
 /// the window changed size and returns the new layout. `draw` draws the bar, is told whether
-/// the bar may have been wiped & is handed the shell marks read since it last ran. It is
-/// called at the start, after a wipe, after a resize & after a mark, once the output pauses.
+/// the bar may have been wiped & is handed what was heard since it last ran. It is called at
+/// the start, after a wipe, after a resize & after something was heard, once the output
+/// pauses.
 /// It returns how long until it should be called again, such as when the next frame of an
 /// animation is due, or `None` if nothing changes until the next event.
 pub fn forward_events<W: Write>(
@@ -229,14 +239,14 @@ pub fn forward_events<W: Write>(
     mut output: W,
     mut filter: OutputFilter,
     mut resize: impl FnMut(&mut W) -> Result<Layout>,
-    mut draw: impl FnMut(&mut W, bool, Vec<HeardMark>) -> Result<Option<Duration>>,
+    mut draw: impl FnMut(&mut W, bool, Vec<Heard>) -> Result<Option<Duration>>,
 ) -> Result<()> {
     // Kept between events, so it is not allocated again for every piece of output.
     let mut filtered = Vec::new();
     // The bar starts empty, so it is drawn at the first pause.
     let mut draw_waiting = true;
     let mut wiped = false;
-    let mut marks = Vec::new();
+    let mut heard = Vec::new();
     // When the bar asked to be drawn again.
     let mut draw_again_at: Option<Instant> = None;
     loop {
@@ -254,9 +264,10 @@ pub fn forward_events<W: Write>(
             }
             // A program holding the screen is still drawing, so the bar waits until it lets go.
             if !filter.screen_held() {
-                let heard = std::mem::take(&mut marks);
-                let again =
-                    catch_panic("draw handler panicked", || draw(&mut output, wiped, heard))?;
+                let happened = std::mem::take(&mut heard);
+                let again = catch_panic("draw handler panicked", || {
+                    draw(&mut output, wiped, happened)
+                })?;
                 draw_again_at = again.map(|delay| Instant::now() + delay);
                 draw_waiting = false;
                 wiped = false;
@@ -278,9 +289,19 @@ pub fn forward_events<W: Write>(
                 let read = filter.take_marks();
                 if !read.is_empty() {
                     let at = Instant::now();
-                    marks.extend(read.into_iter().map(|mark| HeardMark { mark, at }));
+                    heard.extend(read.into_iter().map(|mark| Heard {
+                        happening: Happening::Mark(mark),
+                        at,
+                    }));
                     draw_waiting = true;
                 }
+            }
+            Event::Typed => {
+                heard.push(Heard {
+                    happening: Happening::Typed,
+                    at: Instant::now(),
+                });
+                draw_waiting = true;
             }
             Event::InputFinished(result) => result?,
             Event::OutputFinished(result) => return result,
@@ -330,7 +351,7 @@ pub fn keep_layout<W>(_output: &mut W) -> Result<Layout> {
 pub fn draw_nothing<W>(
     _output: &mut W,
     _wiped: bool,
-    _marks: Vec<HeardMark>,
+    _heard: Vec<Heard>,
 ) -> Result<Option<Duration>> {
     Ok(None)
 }
@@ -733,13 +754,14 @@ mod tests {
     }
 
     #[test]
-    fn shell_marks_are_handed_to_the_next_drawing_once() -> Result<()> {
+    fn typing_and_shell_marks_are_handed_to_the_next_drawing_once() -> Result<()> {
         let mark = format!("{OSC}{PROMPT_MARK};1{BELL}");
         let (sender, receiver) = sync_channel(4);
         let (drawn_sender, drawn_receiver) = std::sync::mpsc::channel();
         let feeding = thread::spawn(move || -> Result<()> {
-            // The first drawing comes at the start, the second after the mark.
+            // The first drawing comes at the start, the second after the typing & the mark.
             drawn_receiver.recv()?;
+            sender.send(Event::Typed)?;
             sender.send(Event::Output(format!("out{mark}").into_bytes()))?;
             drawn_receiver.recv()?;
             sender.send(Event::OutputFinished(Ok(())))?;
@@ -753,13 +775,9 @@ mod tests {
             &mut output,
             test_filter(),
             keep_layout,
-            |_, _, marks: Vec<HeardMark>| {
-                handed.push(
-                    marks
-                        .into_iter()
-                        .map(|heard| heard.mark)
-                        .collect::<Vec<_>>(),
-                );
+            |_, _, heard: Vec<Heard>| {
+                let happenings = heard.into_iter().map(|heard| heard.happening);
+                handed.push(happenings.collect::<Vec<_>>());
                 let _ = drawn_sender.send(());
                 Ok(None)
             },
@@ -769,7 +787,8 @@ mod tests {
             .map_err(|_| anyhow::anyhow!("feeding thread panicked"))??;
 
         assert_eq!(output, b"out");
-        assert_eq!(handed, [vec![], vec![ShellMark::Prompt { exit_status: 1 }]]);
+        let prompt = Happening::Mark(ShellMark::Prompt { exit_status: 1 });
+        assert_eq!(handed, [vec![], vec![Happening::Typed, prompt]]);
         Ok(())
     }
 

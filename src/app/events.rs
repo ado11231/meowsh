@@ -16,6 +16,8 @@ use std::thread::{self, JoinHandle};
 pub enum Event {
     /// Bytes the shell printed.
     Output(Vec<u8>),
+    /// Keys were typed and passed to the shell.
+    Typed,
     /// Keyboard input ended, or failed.
     InputFinished(Result<()>),
     /// Shell output ended, which ends the session.
@@ -45,6 +47,28 @@ impl Write for OutputSender {
     fn flush(&mut self) -> std::io::Result<()> {
         // The main loop flushes the terminal after each output event.
         Ok(())
+    }
+}
+
+/// Passes keys on to the shell and tells the main loop that something was typed.
+struct TypingWriter<W> {
+    writer: W,
+    events: SyncSender<Event>,
+}
+
+impl<W: Write> Write for TypingWriter<W> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        let written = self.writer.write(buffer)?;
+        if written > 0 {
+            // Typing must never wait on the main loop. When the queue is full, the loop is
+            // busy anyway, so this one is dropped. A closed queue ends input another way.
+            let _ = self.events.try_send(Event::Typed);
+        }
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.writer.flush()
     }
 }
 
@@ -116,8 +140,12 @@ pub fn start_input_thread(
     thread::Builder::new()
         .name("keyboard-input".into())
         .spawn(move || {
+            let typing = TypingWriter {
+                writer,
+                events: events.clone(),
+            };
             let result = catch_panic("keyboard input thread panicked", || {
-                forward_input(std::io::stdin().lock(), writer)
+                forward_input(std::io::stdin().lock(), typing)
             });
             // A closed queue means the session has already ended.
             let _ = events.send(Event::InputFinished(result));
@@ -425,6 +453,25 @@ mod tests {
         forward_input(&input[..], &mut output)?;
 
         assert_eq!(output, input);
+        Ok(())
+    }
+
+    #[test]
+    fn typing_tells_the_main_loop_without_waiting() -> Result<()> {
+        let (sender, receiver) = sync_channel(1);
+        let mut output = Vec::new();
+        let mut typing = TypingWriter {
+            writer: &mut output,
+            events: sender,
+        };
+
+        // Two writes but room for one event: the second is dropped instead of waiting.
+        typing.write_all(b"ls")?;
+        typing.write_all(b"\r")?;
+
+        assert_eq!(output, b"ls\r");
+        assert!(matches!(receiver.try_recv(), Ok(Event::Typed)));
+        assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
         Ok(())
     }
 

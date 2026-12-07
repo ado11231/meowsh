@@ -1,6 +1,6 @@
-//! Turns the shell's marks into events for the cat, timing each command on the way.
+//! Turns what the main loop heard into events for the cat, timing each command on the way.
 
-use super::session::HeardMark;
+use super::session::{Happening, Heard};
 use crate::cat::shell_event::ShellEvent;
 use crate::term::shell_mark::ShellMark;
 use std::time::Instant;
@@ -14,13 +14,14 @@ pub struct ShellWatcher {
 
 impl ShellWatcher {
     /// The event for `heard`.
-    pub fn event(&mut self, heard: HeardMark) -> ShellEvent {
-        match heard.mark {
-            ShellMark::Command { first_word } => {
+    pub fn event(&mut self, heard: Heard) -> ShellEvent {
+        match heard.happening {
+            Happening::Typed => ShellEvent::Typed,
+            Happening::Mark(ShellMark::Command { first_word }) => {
                 self.command_started = Some(heard.at);
                 ShellEvent::CommandStarted { first_word }
             }
-            ShellMark::Prompt { exit_status } => {
+            Happening::Mark(ShellMark::Prompt { exit_status }) => {
                 let ran_for = self
                     .command_started
                     .take()
@@ -39,19 +40,30 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    fn command(first_word: &str, at: Instant) -> HeardMark {
+    fn command(first_word: &str, at: Instant) -> Heard {
         let first_word = first_word.to_owned();
-        HeardMark {
-            mark: ShellMark::Command { first_word },
+        Heard {
+            happening: Happening::Mark(ShellMark::Command { first_word }),
             at,
         }
     }
 
-    fn prompt(exit_status: i32, at: Instant) -> HeardMark {
-        HeardMark {
-            mark: ShellMark::Prompt { exit_status },
+    fn prompt(exit_status: i32, at: Instant) -> Heard {
+        Heard {
+            happening: Happening::Mark(ShellMark::Prompt { exit_status }),
             at,
         }
+    }
+
+    #[test]
+    fn typing_is_passed_on() {
+        let mut watcher = ShellWatcher::default();
+        let typed = Heard {
+            happening: Happening::Typed,
+            at: Instant::now(),
+        };
+
+        assert_eq!(watcher.event(typed), ShellEvent::Typed);
     }
 
     #[test]
