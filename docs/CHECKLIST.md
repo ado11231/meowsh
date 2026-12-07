@@ -23,13 +23,13 @@
 
 ## 2. Shell Events
 
-* [ ] #11 One list of shell events, handed to the cat code as plain data.
+* [x] #11 One list of shell events, handed to the cat code as plain data.
   * [x] A key typed. From the input thread.
   * [x] A command started, with its first word only. Needs a new mark, because the shells only mark the prompt today.
     * zsh: send it from `_meowsh_preexec`.
     * bash: there is no preexec. `PS0` needs bash 4.4, but macOS ships bash 3.2, so a `DEBUG` trap stands in. A trap the user already set is kept, & then no command marks are sent.
   * [x] A command done, with its exit status & how long it ran. Time it in Rust, from start to prompt.
-  * [ ] Focus lost & focus gained. Turn on focus reports & hide them from programs that did not ask. Shared with #22.
+  * [x] Focus lost & focus gained. Turn on focus reports & hide them from programs that did not ask. Shared with #22.
   * [x] Tests for each event, in bash & zsh.
   * [x] Nothing changes for the user yet.
 
@@ -51,7 +51,7 @@
 ## 4. Worth Doing Too
 
 * [ ] #10 The cat is blurry in VS Code. VS Code is one of the two terminals v0.2 promises, so this one matters most.
-* [ ] #22 Stop animating when the window is not focused. Most of the work is done by #11.
+* [ ] #22 Stop animating when the window is not focused. The cat already hears `FocusLost` & `FocusGained`, & programs that ask still get the reports.
 * [ ] #21 Hide the bar when the window is too short. Small & a good first issue.
 
 ## 5. Art
