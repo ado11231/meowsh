@@ -42,7 +42,8 @@
 | **Bar** | The bottom rows, kept for the cat. |
 | **Escape code** | A hidden instruction inside terminal output, such as "clear the screen" or "show this picture". |
 | **Prompt mark** | A hidden code Meowsh's shell setup prints before each prompt. It says the last command finished & whether it failed. |
-| **Notice** | Something the cat is told, such as "you typed" or "a command failed". |
+| **Command mark** | A hidden code Meowsh's shell setup prints as a command starts. It holds only the command's first word. |
+| **Shell event** | Something the cat is told, such as "you typed" or "a command failed". |
 | **Scene** | A plain list of what should be in the bar: which picture, where & facing which way. |
 | **Painter** | The code that draws the scene's pictures into the bar. |
 
@@ -206,11 +207,11 @@ flowchart TD
 | What | How Meowsh Knows |
 | --- | --- |
 | **Typing** | Any key from the keyboard. |
-| **Back at the prompt** | The prompt mark. Stopping a command with Ctrl C does not count as failing. |
-| **Program in front** | Meowsh asks the PTY which program is in front, then reads its name. `claude` & `codex` count as coding agents. |
+| **A command starting** | The command mark, with the first word of the line. `claude` & `codex` count as coding agents. |
+| **Back at the prompt** | The prompt mark. Stopping a command with Ctrl C does not count as failing. `app` times the command from its command mark. |
 | **Full screen** | Meowsh keeps its own copy of the screen, which says so. |
 
-* `term` reports these as plain facts. `app` turns them into notices for the cat.
+* `term` reports these as plain facts. `app` turns them into shell events for the cat (`cat/shell_event.rs`).
 
 ## The Cat Part
 
@@ -251,6 +252,7 @@ stateDiagram-v2
 | `cat/action.rs` | Picks a resting action: sit, walk, play, run. Some come up more often than others. |
 | `cat/reaction.rs` | Short reactions on top of a mode: look up, flinch, perk up, purr. |
 | `cat/player.rs` | Plays one animation: which frame to show at a given time & whether it is done. |
+| `cat/shell_event.rs` | What happens in the shell, as plain data the cat can react to. |
 | `cat/motion.rs` | Where the cat is in the bar & which way it faces. |
 
 * Random choices start from a number tests can set, so a test gets the same choices every time.
@@ -345,7 +347,7 @@ flowchart TD
 
 * **If it cannot start, you still get a shell.** Meowsh runs your shell as normal.
 * **If it crashes, your terminal is put back.** It removes its pictures & prints one line.
-* **It does not read your work.** Output is only used to follow the cursor, clears & the prompt mark. None of it is saved.
+* **It does not read your work.** Output is only used to follow the cursor, clears & the command & prompt marks. A command mark holds only the first word of a command. None of it is saved.
 * **Codes it does not know pass through untouched.**
 * **No network.**
 * **It keeps the exit code.** Meowsh exits with the shell's own code.

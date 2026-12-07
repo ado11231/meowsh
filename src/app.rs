@@ -5,12 +5,14 @@
 //! * `events`: the threads that read keys, read shell output, and watch signals.
 //! * `pictures`: turns the cat's scene into pictures for the painter.
 //! * `session`: starts the shell in a PTY and runs the main loop.
+//! * `shell_events`: turns the shell's marks into events for the cat.
 //! * `show`: what plays in the bar, the cat or one animation.
 
 mod clock;
 mod events;
 mod pictures;
 mod session;
+mod shell_events;
 mod show;
 
 use crate::anim::{self, Animation};

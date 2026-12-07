@@ -5,11 +5,13 @@
 //! * `day`: turns the time of day into meal, nap, night, or free time.
 //! * `motion`: where the cat is in the bar & walking it from one spot to another.
 //! * `player`: plays one animation by its timing.
+//! * `shell_event`: what happens in the shell, as plain data the cat can react to.
 
 pub mod action;
 pub mod day;
 pub mod motion;
 pub mod player;
+pub mod shell_event;
 
 use crate::anim::{self, Animation, CANVAS};
 use crate::scene::{Facing, Scene, ScenePicture};
@@ -19,6 +21,7 @@ use day::{PartOfDay, SECONDS_PER_DAY, Schedule};
 use fastrand::Rng;
 use motion::Walk;
 use player::Player;
+use shell_event::ShellEvent;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -209,6 +212,9 @@ impl Cat {
             }],
         }
     }
+
+    /// Hears about something that happened in the shell. The cat does not react yet.
+    pub fn hear(&mut self, _event: &ShellEvent) {}
 
     /// How long after `since_start` the scene changes, or `None` if it stays the same
     /// until something happens. A new part of the day is noticed at the next frame, which

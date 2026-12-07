@@ -2,6 +2,7 @@
 
 use super::events::{Event, start_input_thread, start_output_thread, start_resize_thread};
 use super::pictures::bar_pictures;
+use super::shell_events::ShellWatcher;
 use super::show::Show;
 use super::{TerminationSignal, catch_panic};
 use crate::anim::CANVAS;
@@ -118,6 +119,7 @@ impl Session {
         let way = DrawingWay::for_terminal(std::env::var_os(TERM_PROGRAM).as_deref());
         let mut painter = Painter::new(way);
         let clock = Instant::now();
+        let mut watcher = ShellWatcher::default();
 
         let finished = forward_session(
             self.reader,
@@ -135,7 +137,10 @@ impl Session {
                 resize_pty(master.as_ref(), layout.shell_size(size))?;
                 Ok(layout)
             },
-            |output, wiped, _marks| {
+            |output, wiped, marks| {
+                for heard in marks {
+                    show.hear(&watcher.event(heard));
+                }
                 let size = raw::read_size()?;
                 let area = BarArea::new(Layout::new(size.rows), size);
                 if wiped {

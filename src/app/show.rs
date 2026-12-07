@@ -3,6 +3,7 @@
 use super::clock::Clock;
 use crate::cat::Cat;
 use crate::cat::player::Player;
+use crate::cat::shell_event::ShellEvent;
 use crate::scene::{Facing, Scene, ScenePicture};
 use std::time::Duration;
 
@@ -31,6 +32,14 @@ impl Show {
                     facing: Facing::Right,
                 }],
             },
+        }
+    }
+
+    /// Passes on something that happened in the shell. A preview does not listen.
+    pub fn hear(&mut self, event: &ShellEvent) {
+        match self {
+            Self::Cat { cat, .. } => cat.hear(event),
+            Self::Preview(_) => {}
         }
     }
 
