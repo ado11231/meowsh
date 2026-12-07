@@ -24,14 +24,14 @@
 ## 2. Shell Events
 
 * [ ] #11 One list of shell events, handed to the cat code as plain data.
-  * [ ] A key typed. From the input thread.
-  * [ ] A command started, with its first word only. Needs a new mark, because the shells only mark the prompt today.
+  * [x] A key typed. From the input thread.
+  * [x] A command started, with its first word only. Needs a new mark, because the shells only mark the prompt today.
     * zsh: send it from `_meowsh_preexec`.
-    * bash: there is no preexec. `PS0` needs bash 4.4, but macOS ships bash 3.2, so it needs a `DEBUG` trap too.
-  * [ ] A command done, with its exit status & how long it ran. Time it in Rust, from start to prompt.
+    * bash: there is no preexec. `PS0` needs bash 4.4, but macOS ships bash 3.2, so a `DEBUG` trap stands in. A trap the user already set is kept, & then no command marks are sent.
+  * [x] A command done, with its exit status & how long it ran. Time it in Rust, from start to prompt.
   * [ ] Focus lost & focus gained. Turn on focus reports & hide them from programs that did not ask. Shared with #22.
-  * [ ] Tests for each event, in bash & zsh.
-  * [ ] Nothing changes for the user yet.
+  * [x] Tests for each event, in bash & zsh.
+  * [x] Nothing changes for the user yet.
 
 ## 3. Reactions
 
