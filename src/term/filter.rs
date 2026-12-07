@@ -2,15 +2,16 @@
 //!
 //! Scroll limits and cursor moves are stopped above the bar. Clears, screen switches and
 //! resets are passed on and noted, so the bar can be drawn again. Meowsh's shell marks are
-//! taken out and kept for the main loop. Everything else passes through unchanged, and a
-//! code split across two reads is held until it ends.
+//! taken out and kept for the main loop. Meowsh keeps focus reports on for itself, so a
+//! program turning them on or off is noted & taken out. Everything else passes through
+//! unchanged, and a code split across two reads is held until it ends.
 
 use super::bar::{Layout, limit_scrolling};
 use super::escape::{
     CANCEL, CSI, CURSOR_POSITION, CURSOR_POSITION_OLD, ERASE_ABOVE, ERASE_SCREEN, ESCAPE,
-    FULL_RESET, MODE_OFF, MODE_ON, OTHER_SCREEN_MODES, PRIVATE_MARKER, RESTORE_CURSOR,
-    ROW_POSITION, SAVE_CURSOR, SCROLL_REGION, SOFT_RESET, SOFT_RESET_MARKER, SUBSTITUTE,
-    SYNCHRONIZED_OUTPUT_MODE,
+    FOCUS_REPORTS_MODE, FOCUS_REPORTS_ON, FULL_RESET, MODE_OFF, MODE_ON, OTHER_SCREEN_MODES,
+    PRIVATE_MARKER, RESTORE_CURSOR, ROW_POSITION, SAVE_CURSOR, SCROLL_REGION, SOFT_RESET,
+    SOFT_RESET_MARKER, SUBSTITUTE, SYNCHRONIZED_OUTPUT_MODE,
 };
 use super::shell_mark::ShellMark;
 use vte::{Params, Parser, Perform};
@@ -29,6 +30,8 @@ pub struct OutputFilter {
     screen_held: bool,
     /// The shell marks read since the last `take_marks`, oldest first.
     marks: Vec<ShellMark>,
+    /// Whether a program in the shell turned focus reports on.
+    program_wants_focus: bool,
 }
 
 impl OutputFilter {
@@ -42,6 +45,7 @@ impl OutputFilter {
             bar_wiped: false,
             screen_held: false,
             marks: Vec::new(),
+            program_wants_focus: false,
         }
     }
 
@@ -63,6 +67,7 @@ impl OutputFilter {
                 bar_wiped: false,
                 screen_held: None,
                 mark: None,
+                program_wants_focus: None,
             };
             self.parser
                 .advance(&mut watcher, std::slice::from_ref(&byte));
@@ -70,6 +75,9 @@ impl OutputFilter {
             self.bar_wiped |= watcher.bar_wiped;
             if let Some(held) = watcher.screen_held {
                 self.screen_held = held;
+            }
+            if let Some(wants) = watcher.program_wants_focus {
+                self.program_wants_focus = wants;
             }
             if let Some(mark) = watcher.mark {
                 self.marks.push(mark);
@@ -107,6 +115,11 @@ impl OutputFilter {
         std::mem::take(&mut self.marks)
     }
 
+    /// Whether a program in the shell turned focus reports on, so it should get them too.
+    pub fn program_wants_focus(&self) -> bool {
+        self.program_wants_focus
+    }
+
     /// Whether a program is holding the screen still while it draws.
     pub fn screen_held(&self) -> bool {
         self.screen_held
@@ -137,13 +150,21 @@ struct CodeWatcher {
     bar_wiped: bool,
     screen_held: Option<bool>,
     mark: Option<ShellMark>,
+    program_wants_focus: Option<bool>,
 }
 
 impl CodeWatcher {
     fn csi(&mut self, params: &Params, intermediates: &[u8], action: char) -> Ending {
+        let modes_changed = matches!(
+            (intermediates, action),
+            ([PRIVATE_MARKER], MODE_ON | MODE_OFF)
+        );
+        if modes_changed && modes(params).contains(&FOCUS_REPORTS_MODE) {
+            return self.take_out_focus_mode(params, action);
+        }
         let Some(shell_rows) = self.shell_rows else {
-            if let ([PRIVATE_MARKER], MODE_ON | MODE_OFF) = (intermediates, action) {
-                self.watch_modes(params, action == MODE_ON);
+            if modes_changed {
+                self.watch_modes(&modes(params), action == MODE_ON);
             }
             return Ending::Unchanged;
         };
@@ -168,7 +189,7 @@ impl CodeWatcher {
                 Ending::Unchanged
             }
             ([PRIVATE_MARKER], MODE_ON | MODE_OFF) => {
-                if self.watch_modes(params, action == MODE_ON) {
+                if self.watch_modes(&modes(params), action == MODE_ON) {
                     self.bar_wiped = true;
                     Ending::FollowedBy(limit_scrolling_in_place(shell_rows))
                 } else {
@@ -182,10 +203,36 @@ impl CodeWatcher {
         }
     }
 
+    /// Notes that a program turned focus reports on or off & sends the code on without
+    /// them, so the terminal keeps sending them to Meowsh. Other modes in the same code are
+    /// handled as usual.
+    fn take_out_focus_mode(&mut self, params: &Params, action: char) -> Ending {
+        let on = action == MODE_ON;
+        self.program_wants_focus = Some(on);
+        let others: Vec<u16> = modes(params)
+            .into_iter()
+            .filter(|&mode| mode != FOCUS_REPORTS_MODE)
+            .collect();
+        if others.is_empty() {
+            return Ending::Replaced(String::new());
+        }
+        let switched_screen = self.watch_modes(&others, on);
+        let others = others.iter().map(u16::to_string).collect::<Vec<_>>();
+        let marker = char::from(PRIVATE_MARKER);
+        let mut code = format!("{CSI}{marker}{}{action}", others.join(";"));
+        if let Some(shell_rows) = self.shell_rows
+            && switched_screen
+        {
+            self.bar_wiped = true;
+            code.push_str(&limit_scrolling_in_place(shell_rows));
+        }
+        Ending::Replaced(code)
+    }
+
     /// Notes modes being turned on or off. Returns whether the screen was switched.
-    fn watch_modes(&mut self, params: &Params, on: bool) -> bool {
+    fn watch_modes(&mut self, modes: &[u16], on: bool) -> bool {
         let mut switched_screen = false;
-        for mode in params.iter().filter_map(|param| param.first().copied()) {
+        for &mode in modes {
             switched_screen |= OTHER_SCREEN_MODES.contains(&mode);
             if mode == SYNCHRONIZED_OUTPUT_MODE {
                 self.screen_held = Some(on);
@@ -245,16 +292,32 @@ impl Perform for CodeWatcher {
 
     fn esc_dispatch(&mut self, intermediates: &[u8], ignore: bool, byte: u8) {
         let full_reset = !ignore && intermediates.is_empty() && byte == FULL_RESET;
-        let ending = match self.shell_rows {
-            Some(shell_rows) if full_reset => {
-                self.bar_wiped = true;
-                // A reset already moved the cursor to the top left, so there is nothing to keep.
-                Ending::FollowedBy(limit_scrolling(shell_rows))
+        let ending = if full_reset {
+            // A reset turns focus reports off, for the program too, so Meowsh turns them on
+            // again for itself.
+            self.program_wants_focus = Some(false);
+            match self.shell_rows {
+                Some(shell_rows) => {
+                    self.bar_wiped = true;
+                    // A reset already moved the cursor to the top left, so there is nothing
+                    // to keep.
+                    Ending::FollowedBy(format!("{}{FOCUS_REPORTS_ON}", limit_scrolling(shell_rows)))
+                }
+                None => Ending::FollowedBy(FOCUS_REPORTS_ON.to_owned()),
             }
-            _ => Ending::Unchanged,
+        } else {
+            Ending::Unchanged
         };
         self.ending = Some(ending);
     }
+}
+
+/// The modes in a `CSI ? modes h` or `l` code.
+fn modes(params: &Params) -> Vec<u16> {
+    params
+        .iter()
+        .filter_map(|param| param.first().copied())
+        .collect()
 }
 
 /// The number at `index` in a code. A missing number reads as 0, which terminals treat as
@@ -461,7 +524,10 @@ mod tests {
     fn resets_limit_scrolling_again() {
         let mut filter = with_bar();
         let full_reset = format!("\x1b{}", char::from(FULL_RESET));
-        let expected = format!("{full_reset}{}", limit_scrolling(SHELL_ROWS));
+        let expected = format!(
+            "{full_reset}{}{FOCUS_REPORTS_ON}",
+            limit_scrolling(SHELL_ROWS)
+        );
         assert_eq!(filtered(&mut filter, &full_reset), expected);
         assert!(filter.take_bar_wiped());
 
@@ -490,12 +556,9 @@ mod tests {
     }
 
     #[test]
-    fn without_a_bar_everything_passes_through_unchanged() {
+    fn without_a_bar_bar_codes_pass_through_unchanged() {
         let mut filter = OutputFilter::new(Layout::new(MIN_SHELL_ROWS));
-        let input = format!(
-            "{CSI}{SCROLL_REGION}{CSI}999;1{CURSOR_POSITION}{CSI}?1049{MODE_ON}\x1b{}",
-            char::from(FULL_RESET)
-        );
+        let input = format!("{CSI}{SCROLL_REGION}{CSI}999;1{CURSOR_POSITION}{CSI}?1049{MODE_ON}");
 
         assert_eq!(filtered(&mut filter, &input), input);
         filtered(
@@ -513,6 +576,58 @@ mod tests {
         let output = filtered(&mut filter, &format!("{CSI}{SCROLL_REGION}"));
 
         assert_eq!(output, format!("{CSI}1;{}{SCROLL_REGION}", 40 - BAR_ROWS));
+    }
+
+    fn focus_mode(on: bool) -> String {
+        let action = if on { MODE_ON } else { MODE_OFF };
+        format!("{CSI}?{FOCUS_REPORTS_MODE}{action}")
+    }
+
+    #[test]
+    fn a_program_turning_focus_reports_on_or_off_is_noted_and_taken_out() {
+        for mut filter in [with_bar(), OutputFilter::new(Layout::new(MIN_SHELL_ROWS))] {
+            assert!(!filter.program_wants_focus());
+
+            assert_eq!(
+                filtered(&mut filter, &format!("a{}b", focus_mode(true))),
+                "ab"
+            );
+            assert!(filter.program_wants_focus());
+
+            assert_eq!(filtered(&mut filter, &focus_mode(false)), "");
+            assert!(!filter.program_wants_focus());
+        }
+    }
+
+    #[test]
+    fn other_modes_next_to_focus_reports_still_work() {
+        let mut filter = with_bar();
+        let input = format!("{CSI}?1049;{FOCUS_REPORTS_MODE}{MODE_ON}");
+
+        let output = filtered(&mut filter, &input);
+
+        // The screen switch still limits scrolling again, as on its own.
+        assert_eq!(
+            output,
+            format!(
+                "{CSI}?1049{MODE_ON}{SAVE_CURSOR}{}{RESTORE_CURSOR}",
+                limit_scrolling(SHELL_ROWS)
+            )
+        );
+        assert!(filter.program_wants_focus());
+        assert!(filter.take_bar_wiped());
+    }
+
+    #[test]
+    fn a_full_reset_turns_focus_reports_on_again_for_meowsh_only() {
+        let full_reset = format!("\x1b{}", char::from(FULL_RESET));
+        let mut filter = OutputFilter::new(Layout::new(MIN_SHELL_ROWS));
+        filtered(&mut filter, &focus_mode(true));
+
+        let output = filtered(&mut filter, &full_reset);
+
+        assert_eq!(output, format!("{full_reset}{FOCUS_REPORTS_ON}"));
+        assert!(!filter.program_wants_focus());
     }
 
     fn prompt_mark(status: &str) -> String {

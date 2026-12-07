@@ -3,8 +3,8 @@
 //!
 //! * `bar`: the bottom rows kept for the cat, and the codes that keep the shell out of them.
 //! * `escape`: named terminal codes.
-//! * `focus`: focus reports, the terminal saying its window was focused or left.
 //! * `filter`: passes the shell's output on, changing only codes that would reach the bar.
+//! * `focus`: focus reports, the terminal saying its window was focused or left.
 //! * `image_check`: asks the real terminal whether it can show pictures.
 //! * `painter`: draws pictures in the bar, only when something changed.
 //! * `picture`: the kitty picture codes that show & remove pictures.
