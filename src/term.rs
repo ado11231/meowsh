@@ -3,6 +3,7 @@
 //!
 //! * `bar`: the bottom rows kept for the cat, and the codes that keep the shell out of them.
 //! * `escape`: named terminal codes.
+//! * `focus`: focus reports, the terminal saying its window was focused or left.
 //! * `filter`: passes the shell's output on, changing only codes that would reach the bar.
 //! * `image_check`: asks the real terminal whether it can show pictures.
 //! * `painter`: draws pictures in the bar, only when something changed.
@@ -14,6 +15,7 @@
 pub mod bar;
 pub mod escape;
 pub mod filter;
+pub mod focus;
 pub mod image_check;
 pub mod painter;
 pub mod picture;

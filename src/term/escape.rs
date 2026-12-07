@@ -131,3 +131,18 @@ pub const HOLD_SCREEN: &str = "\x1b[?2026h";
 
 /// Lets the screen show again after `HOLD_SCREEN`.
 pub const RELEASE_SCREEN: &str = "\x1b[?2026l";
+
+/// The mode that makes the terminal report when its window is focused or left.
+pub const FOCUS_REPORTS_MODE: u16 = 1004;
+
+/// Turns focus reports on: `CSI ? FOCUS_REPORTS_MODE h`.
+pub const FOCUS_REPORTS_ON: &str = "\x1b[?1004h";
+
+/// Turns focus reports off: `CSI ? FOCUS_REPORTS_MODE l`.
+pub const FOCUS_REPORTS_OFF: &str = "\x1b[?1004l";
+
+/// What the terminal sends as if typed when its window is focused.
+pub const FOCUS_GAINED: &str = "\x1b[I";
+
+/// What the terminal sends as if typed when its window is left.
+pub const FOCUS_LOST: &str = "\x1b[O";
