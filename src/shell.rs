@@ -1,15 +1,18 @@
 //! The startup scripts that `meowsh init` prints for bash and zsh.
 //!
 //! In a new window, the script swaps the shell for Meowsh. Inside Meowsh's own shell, it
-//! adds the prompt mark instead.
+//! adds the command & prompt marks instead.
 
-use crate::term::escape::PROMPT_MARK;
+use crate::term::escape::{COMMAND_MARK, PROMPT_MARK};
 
 /// Replaced with the quoted path to the meowsh program.
 const EXECUTABLE_PLACEHOLDER: &str = "@MEOWSH_EXECUTABLE@";
 
 /// Replaced with the OSC number of the prompt mark.
 const PROMPT_MARK_PLACEHOLDER: &str = "@MEOWSH_PROMPT_MARK@";
+
+/// Replaced with the OSC number of the command mark.
+const COMMAND_MARK_PLACEHOLDER: &str = "@MEOWSH_COMMAND_MARK@";
 
 /// The shells Meowsh can start from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -39,6 +42,7 @@ pub fn init_script(shell: Shell, executable: &str) -> String {
     script
         .replace(EXECUTABLE_PLACEHOLDER, &quote(executable))
         .replace(PROMPT_MARK_PLACEHOLDER, PROMPT_MARK)
+        .replace(COMMAND_MARK_PLACEHOLDER, COMMAND_MARK)
 }
 
 /// Wraps a value in single quotes, so the shell reads it exactly as written.
@@ -267,8 +271,9 @@ mod tests {
     }
 
     /// Starts `shell` as Meowsh's own inner shell with the startup script in its settings
-    /// file, types each line of `lines`, and returns the exit status in every prompt mark.
-    fn prompt_marks(shell: Shell, lines: &[&str]) -> Result<Vec<String>> {
+    /// file, types each line of `lines`, and returns every command & prompt mark in order,
+    /// as `number;value`.
+    fn shell_marks(shell: Shell, lines: &[&str]) -> Result<Vec<String>> {
         let folder = std::env::temp_dir().join(format!(
             "meowsh-prompt-mark-{}-{}",
             std::process::id(),
@@ -336,22 +341,32 @@ mod tests {
         std::fs::remove_dir_all(&folder)?;
 
         let text = String::from_utf8_lossy(&bytes);
-        let start = format!("{OSC}{PROMPT_MARK};");
+        let mark_starts = [format!("{PROMPT_MARK};"), format!("{COMMAND_MARK};")];
         Ok(text
-            .split(start.as_str())
+            .split(OSC)
             .skip(1)
             .filter_map(|after| after.split_once(BELL))
-            .map(|(status, _)| status.to_owned())
+            .map(|(code, _)| code)
+            .filter(|code| mark_starts.iter().any(|start| code.starts_with(start)))
+            .map(str::to_owned)
             .collect())
     }
 
     #[test]
-    fn the_inner_shell_marks_each_prompt_after_a_command() -> Result<()> {
+    fn the_inner_shell_marks_each_command_and_the_prompt_after_it() -> Result<()> {
         let _pty_turn = one_pty_test_at_a_time();
         for shell in SHELLS {
-            let marks = prompt_marks(shell, &["false", "", "true"])?;
-            // The empty line ran nothing, so it has no mark.
-            assert_eq!(marks, ["1", "0"], "{}", shell.name());
+            let marks = shell_marks(shell, &["false", "", "  true --flag secret"])?;
+            // The empty line ran nothing, so it has no marks. The `exit` typed at the end
+            // ends the shell before its prompt.
+            let expected = [
+                format!("{COMMAND_MARK};false"),
+                format!("{PROMPT_MARK};1"),
+                format!("{COMMAND_MARK};true"),
+                format!("{PROMPT_MARK};0"),
+                format!("{COMMAND_MARK};exit"),
+            ];
+            assert_eq!(marks, expected, "{}", shell.name());
         }
         Ok(())
     }
@@ -364,8 +379,10 @@ mod tests {
             let (outer, inner) = script
                 .split_once(INNER_SHELL_COMMENT)
                 .context("the script should have a part for Meowsh's own shell")?;
-            assert!(!outer.contains(PROMPT_MARK), "{}", shell.name());
-            assert!(inner.contains(PROMPT_MARK), "{}", shell.name());
+            for mark in [PROMPT_MARK, COMMAND_MARK] {
+                assert!(!outer.contains(mark), "{} {mark}", shell.name());
+                assert!(inner.contains(mark), "{} {mark}", shell.name());
+            }
         }
         Ok(())
     }

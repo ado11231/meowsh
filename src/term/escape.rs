@@ -5,6 +5,10 @@
 /// never sees it.
 pub const PROMPT_MARK: &str = "7701";
 
+/// The OSC number of the command mark. Meowsh's shell prints `ESC ] 7702 ; word BEL` as a
+/// command starts, with only the first word of the line. The output filter takes it out too.
+pub const COMMAND_MARK: &str = "7702";
+
 /// Starts an OSC sequence, such as a window title or the prompt mark.
 pub const OSC: &str = "\x1b]";
 

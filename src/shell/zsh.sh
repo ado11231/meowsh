@@ -8,11 +8,17 @@ if [[ $- == *i* && -t 0 && -t 1 && -z ${SSH_CONNECTION-} ]] &&
     fi
 fi
 
-# Inside Meowsh's own shell, mark each prompt with the last command's exit status, so the
-# cat can flinch when a command fails. An empty line does not count as a command.
+# Inside Meowsh's own shell, mark each command as it starts with its first word only, and
+# each prompt with the last command's exit status, so the cat can react to them. An empty
+# line does not count as a command.
 if [[ $- == *i* && ${MEOWSH_TTY-} == "$(/usr/bin/tty 2>/dev/null)" ]]; then
     _meowsh_ran=
-    _meowsh_preexec() { _meowsh_ran=1; }
+    _meowsh_preexec() {
+        local meowsh_words=(${(z)1})
+        local meowsh_word=${meowsh_words[1]//[[:cntrl:]]/}
+        printf '\033]@MEOWSH_COMMAND_MARK@;%s\007' "$meowsh_word"
+        _meowsh_ran=1
+    }
     _meowsh_precmd() {
         local meowsh_status=$?
         [[ -n $_meowsh_ran ]] && printf '\033]@MEOWSH_PROMPT_MARK@;%s\007' "$meowsh_status"
