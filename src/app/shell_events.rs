@@ -2,6 +2,7 @@
 
 use super::session::{Happening, Heard};
 use crate::cat::shell_event::ShellEvent;
+use crate::term::focus::Focus;
 use crate::term::shell_mark::ShellMark;
 use std::time::Instant;
 
@@ -17,6 +18,8 @@ impl ShellWatcher {
     pub fn event(&mut self, heard: Heard) -> ShellEvent {
         match heard.happening {
             Happening::Typed => ShellEvent::Typed,
+            Happening::Focus(Focus::Gained) => ShellEvent::FocusGained,
+            Happening::Focus(Focus::Lost) => ShellEvent::FocusLost,
             Happening::Mark(ShellMark::Command { first_word }) => {
                 self.command_started = Some(heard.at);
                 ShellEvent::CommandStarted { first_word }
@@ -64,6 +67,23 @@ mod tests {
         };
 
         assert_eq!(watcher.event(typed), ShellEvent::Typed);
+    }
+
+    #[test]
+    fn focus_changes_are_passed_on() {
+        let mut watcher = ShellWatcher::default();
+        let cases = [
+            (Focus::Lost, ShellEvent::FocusLost),
+            (Focus::Gained, ShellEvent::FocusGained),
+        ];
+        for (focus, event) in cases {
+            let heard = Heard {
+                happening: Happening::Focus(focus),
+                at: Instant::now(),
+            };
+
+            assert_eq!(watcher.event(heard), event);
+        }
     }
 
     #[test]

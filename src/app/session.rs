@@ -10,6 +10,7 @@ use crate::art::library::Library;
 use crate::env::{MEOWSH_TTY, TERM_PROGRAM};
 use crate::term::bar::{BarGuard, Layout};
 use crate::term::filter::OutputFilter;
+use crate::term::focus::Focus;
 use crate::term::painter::{BarArea, DrawingWay, Painter};
 use crate::term::pty::{ShellGuard, open_pty, resize_pty, spawn_shell};
 use crate::term::raw;
@@ -42,6 +43,8 @@ pub enum Happening {
     Mark(ShellMark),
     /// Keys were typed.
     Typed,
+    /// The window was focused or left.
+    Focus(Focus),
 }
 
 /// A happening & when the main loop heard it.
@@ -216,7 +219,8 @@ fn forward_session<W: Write>(
     draw: impl FnMut(&mut W, bool, Vec<Heard>) -> Result<Option<Duration>>,
 ) -> Result<()> {
     // The input thread may stay blocked on stdin, so it is not joined.
-    let _input_thread = start_input_thread(writer, sender.clone())?;
+    let program_wants_focus = filter.shared_program_wants_focus();
+    let _input_thread = start_input_thread(writer, sender.clone(), program_wants_focus)?;
     let output_thread = start_output_thread(reader, sender)?;
     // Owning the receiver here closes the queue before the resize cleanup, on any error.
     forward_events(receiver, output, filter, resize, draw)?;
@@ -299,6 +303,13 @@ pub fn forward_events<W: Write>(
             Event::Typed => {
                 heard.push(Heard {
                     happening: Happening::Typed,
+                    at: Instant::now(),
+                });
+                draw_waiting = true;
+            }
+            Event::Focus(focus) => {
+                heard.push(Heard {
+                    happening: Happening::Focus(focus),
                     at: Instant::now(),
                 });
                 draw_waiting = true;

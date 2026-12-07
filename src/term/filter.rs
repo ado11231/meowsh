@@ -14,6 +14,8 @@ use super::escape::{
     SOFT_RESET_MARKER, SUBSTITUTE, SYNCHRONIZED_OUTPUT_MODE,
 };
 use super::shell_mark::ShellMark;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use vte::{Params, Parser, Perform};
 
 /// Watches the shell's output on its way to the real terminal.
@@ -30,8 +32,9 @@ pub struct OutputFilter {
     screen_held: bool,
     /// The shell marks read since the last `take_marks`, oldest first.
     marks: Vec<ShellMark>,
-    /// Whether a program in the shell turned focus reports on.
-    program_wants_focus: bool,
+    /// Whether a program in the shell turned focus reports on. Shared with the thread
+    /// that reads the keyboard, which passes the reports on only then.
+    program_wants_focus: Arc<AtomicBool>,
 }
 
 impl OutputFilter {
@@ -45,7 +48,7 @@ impl OutputFilter {
             bar_wiped: false,
             screen_held: false,
             marks: Vec::new(),
-            program_wants_focus: false,
+            program_wants_focus: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -77,7 +80,7 @@ impl OutputFilter {
                 self.screen_held = held;
             }
             if let Some(wants) = watcher.program_wants_focus {
-                self.program_wants_focus = wants;
+                self.program_wants_focus.store(wants, Ordering::Relaxed);
             }
             if let Some(mark) = watcher.mark {
                 self.marks.push(mark);
@@ -117,7 +120,13 @@ impl OutputFilter {
 
     /// Whether a program in the shell turned focus reports on, so it should get them too.
     pub fn program_wants_focus(&self) -> bool {
-        self.program_wants_focus
+        self.program_wants_focus.load(Ordering::Relaxed)
+    }
+
+    /// The same answer as `program_wants_focus`, for another thread, kept up to date.
+    pub fn shared_program_wants_focus(&self) -> Arc<AtomicBool> {
+        // Shared on purpose: the keyboard thread reads what this filter writes.
+        Arc::clone(&self.program_wants_focus)
     }
 
     /// Whether a program is holding the screen still while it draws.

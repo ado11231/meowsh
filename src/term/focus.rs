@@ -10,6 +10,16 @@ pub enum Focus {
     Lost,
 }
 
+impl Focus {
+    /// What the terminal sends for this change.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Gained => FOCUS_GAINED,
+            Self::Lost => FOCUS_LOST,
+        }
+    }
+}
+
 /// Adds `keys` to `kept` & returns the focus reports in them, oldest first. The reports are
 /// taken out, unless `pass_on` says a program asked for them too.
 ///
@@ -19,12 +29,13 @@ pub fn take_focus_reports(keys: &[u8], pass_on: bool, kept: &mut Vec<u8>) -> Vec
     let mut reports = Vec::new();
     let mut rest = keys;
     while let Some(&byte) = rest.first() {
-        let report = [(FOCUS_GAINED, Focus::Gained), (FOCUS_LOST, Focus::Lost)]
+        let report = [Focus::Gained, Focus::Lost]
             .into_iter()
-            .find(|(code, _)| rest.starts_with(code.as_bytes()));
+            .find(|focus| rest.starts_with(focus.code().as_bytes()));
         match report {
-            Some((code, focus)) => {
+            Some(focus) => {
                 reports.push(focus);
+                let code = focus.code();
                 if pass_on {
                     kept.extend_from_slice(code.as_bytes());
                 }

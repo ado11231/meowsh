@@ -4,11 +4,14 @@
 //! queue, so only the main loop ever writes to the terminal.
 
 use super::catch_panic;
+use crate::term::focus::{Focus, take_focus_reports};
 use crate::term::pty::forward_output;
 use anyhow::{Context, Result};
 use signal_hook::consts::SIGWINCH;
 use signal_hook::iterator::{Handle, Signals};
 use std::io::{ErrorKind, Read, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::thread::{self, JoinHandle};
 
@@ -18,6 +21,8 @@ pub enum Event {
     Output(Vec<u8>),
     /// Keys were typed and passed to the shell.
     Typed,
+    /// The window was focused or left.
+    Focus(Focus),
     /// Keyboard input ended, or failed.
     InputFinished(Result<()>),
     /// Shell output ended, which ends the session.
@@ -50,21 +55,33 @@ impl Write for OutputSender {
     }
 }
 
-/// Passes keys on to the shell and tells the main loop that something was typed.
+/// Passes keys on to the shell and tells the main loop what was typed. Focus reports are
+/// taken out, unless a program in the shell asked for them, and told apart from typing.
 struct TypingWriter<W> {
     writer: W,
     events: SyncSender<Event>,
+    program_wants_focus: Arc<AtomicBool>,
+    /// The keys for the shell, kept between writes so it is not allocated again each time.
+    kept: Vec<u8>,
 }
 
 impl<W: Write> Write for TypingWriter<W> {
     fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        let written = self.writer.write(buffer)?;
-        if written > 0 {
-            // Typing must never wait on the main loop. When the queue is full, the loop is
-            // busy anyway, so this one is dropped. A closed queue ends input another way.
+        self.kept.clear();
+        let pass_on = self.program_wants_focus.load(Ordering::Relaxed);
+        let reports = take_focus_reports(buffer, pass_on, &mut self.kept);
+        self.writer.write_all(&self.kept)?;
+        let report_bytes: usize = reports.iter().map(|focus| focus.code().len()).sum();
+        // A closed queue means input ends another way, so these errors are dropped. Typing
+        // must never wait on the main loop, so when the queue is full it is dropped too: the
+        // loop is busy anyway. A focus change is rare & matters, so it waits its turn.
+        if buffer.len() > report_bytes {
             let _ = self.events.try_send(Event::Typed);
         }
-        Ok(written)
+        for focus in reports {
+            let _ = self.events.send(Event::Focus(focus));
+        }
+        Ok(buffer.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -136,6 +153,7 @@ pub fn start_resize_thread(mut signals: Signals, events: SyncSender<Event>) -> R
 pub fn start_input_thread(
     writer: impl Write + Send + 'static,
     events: SyncSender<Event>,
+    program_wants_focus: Arc<AtomicBool>,
 ) -> Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("keyboard-input".into())
@@ -143,6 +161,8 @@ pub fn start_input_thread(
             let typing = TypingWriter {
                 writer,
                 events: events.clone(),
+                program_wants_focus,
+                kept: Vec::new(),
             };
             let result = catch_panic("keyboard input thread panicked", || {
                 forward_input(std::io::stdin().lock(), typing)
@@ -181,6 +201,7 @@ pub fn forward_input(mut reader: impl Read, mut writer: impl Write) -> Result<()
 mod tests {
     use super::super::session::{draw_nothing, forward_events, keep_layout, test_filter};
     use super::*;
+    use crate::term::escape::{FOCUS_GAINED, FOCUS_LOST};
     use crate::term::raw;
     use crate::term::test_terminal::{run_in_test_terminal, test_name};
     use std::io;
@@ -463,6 +484,8 @@ mod tests {
         let mut typing = TypingWriter {
             writer: &mut output,
             events: sender,
+            program_wants_focus: Arc::new(AtomicBool::new(false)),
+            kept: Vec::new(),
         };
 
         // Two writes but room for one event: the second is dropped instead of waiting.
@@ -472,6 +495,49 @@ mod tests {
         assert_eq!(output, b"ls\r");
         assert!(matches!(receiver.try_recv(), Ok(Event::Typed)));
         assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
+        Ok(())
+    }
+
+    /// Writes `keys` through a typing writer & returns what reached the shell & the events.
+    fn type_keys(keys: &str, program_wants_focus: bool) -> Result<(String, Vec<String>)> {
+        let (sender, receiver) = sync_channel(4);
+        let mut output = Vec::new();
+        let mut typing = TypingWriter {
+            writer: &mut output,
+            events: sender,
+            program_wants_focus: Arc::new(AtomicBool::new(program_wants_focus)),
+            kept: Vec::new(),
+        };
+        typing.write_all(keys.as_bytes())?;
+        drop(typing);
+        let events = receiver
+            .try_iter()
+            .map(|event| match event {
+                Event::Typed => "typed".to_owned(),
+                Event::Focus(focus) => format!("{focus:?}"),
+                _ => "other".to_owned(),
+            })
+            .collect();
+        Ok((String::from_utf8_lossy(&output).into_owned(), events))
+    }
+
+    #[test]
+    fn a_focus_report_is_not_typing_and_is_hidden_from_the_shell() -> Result<()> {
+        let (shell, events) = type_keys(FOCUS_LOST, false)?;
+
+        assert_eq!(shell, "");
+        assert_eq!(events, ["Lost"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_focus_report_reaches_a_program_that_asked_for_it() -> Result<()> {
+        let keys = format!("{FOCUS_GAINED}j");
+
+        let (shell, events) = type_keys(&keys, true)?;
+
+        assert_eq!(shell, keys);
+        assert_eq!(events, ["typed", "Gained"]);
         Ok(())
     }
 

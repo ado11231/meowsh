@@ -7,6 +7,10 @@ use std::time::Duration;
 pub enum ShellEvent {
     /// Keys were typed.
     Typed,
+    /// The window was left, so no one is looking at the cat.
+    FocusLost,
+    /// The window was focused again.
+    FocusGained,
     /// A command started.
     CommandStarted {
         /// The first word of the command line. The rest is never known.
