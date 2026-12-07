@@ -282,7 +282,7 @@ fn limit_scrolling_in_place(shell_rows: u16) -> String {
 mod tests {
     use super::*;
     use crate::term::bar::{BAR_ROWS, MIN_SHELL_ROWS};
-    use crate::term::escape::{BELL, OSC, PROMPT_MARK};
+    use crate::term::escape::{BELL, COMMAND_MARK, OSC, PROMPT_MARK};
 
     /// A window tall enough for the bar.
     const WINDOW_ROWS: u16 = 24;
@@ -528,6 +528,27 @@ mod tests {
         assert_eq!(output, "done\r\n$ ");
         assert_eq!(filter.take_marks(), [ShellMark::Prompt { exit_status: 1 }]);
         assert_eq!(filter.take_marks(), []);
+    }
+
+    #[test]
+    fn a_command_mark_is_taken_out_and_kept_before_the_prompt_mark() {
+        let mut filter = with_bar();
+        let input = format!(
+            "$ claude\r\n{OSC}{COMMAND_MARK};claude{BELL}hello\r\n{}$ ",
+            prompt_mark("0")
+        );
+
+        let output = filtered(&mut filter, &input);
+
+        assert_eq!(output, "$ claude\r\nhello\r\n$ ");
+        let first_word = "claude".to_owned();
+        assert_eq!(
+            filter.take_marks(),
+            [
+                ShellMark::Command { first_word },
+                ShellMark::Prompt { exit_status: 0 },
+            ]
+        );
     }
 
     #[test]

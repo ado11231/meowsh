@@ -1,10 +1,15 @@
 //! The marks Meowsh's own shell prints, read back out of its output.
 
-use super::escape::PROMPT_MARK;
+use super::escape::{COMMAND_MARK, PROMPT_MARK};
 
 /// Something Meowsh's shell marked in its output.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShellMark {
+    /// A command started.
+    Command {
+        /// The first word of the command line, and nothing else from it.
+        first_word: String,
+    },
     /// A command ended and the prompt is back.
     Prompt {
         /// The command's exit status, as `$?` gave it.
@@ -15,7 +20,12 @@ pub enum ShellMark {
 impl ShellMark {
     /// Whether the parts of an OSC code are one of Meowsh's marks, read or not.
     pub fn is_mark(params: &[&[u8]]) -> bool {
-        params.first() == Some(&PROMPT_MARK.as_bytes())
+        let Some(number) = params.first() else {
+            return false;
+        };
+        [PROMPT_MARK, COMMAND_MARK]
+            .iter()
+            .any(|mark| *number == mark.as_bytes())
     }
 
     /// Reads the parts of an OSC code, or `None` when they are not a whole mark.
@@ -24,6 +34,11 @@ impl ShellMark {
             [number, exit_status] if *number == PROMPT_MARK.as_bytes() => {
                 let exit_status = std::str::from_utf8(exit_status).ok()?.parse().ok()?;
                 Some(Self::Prompt { exit_status })
+            }
+            // The terminal splits a code at every `;`, so a word holding one comes in parts.
+            [number, word @ ..] if *number == COMMAND_MARK.as_bytes() && !word.is_empty() => {
+                let first_word = String::from_utf8_lossy(&word.join(&b';')).into_owned();
+                Some(Self::Command { first_word })
             }
             _ => None,
         }
@@ -58,6 +73,31 @@ mod tests {
             assert!(ShellMark::is_mark(params));
             assert_eq!(ShellMark::read(params), None);
         }
+    }
+
+    #[test]
+    fn a_command_mark_gives_its_first_word() {
+        let cases: [(&[&[u8]], &str); 3] = [
+            (&[COMMAND_MARK.as_bytes(), b"claude"], "claude"),
+            (&[COMMAND_MARK.as_bytes(), b""], ""),
+            (&[COMMAND_MARK.as_bytes(), b"odd", b"word"], "odd;word"),
+        ];
+        for (params, first_word) in cases {
+            assert!(ShellMark::is_mark(params));
+            let first_word = first_word.to_owned();
+            assert_eq!(
+                ShellMark::read(params),
+                Some(ShellMark::Command { first_word })
+            );
+        }
+    }
+
+    #[test]
+    fn a_command_mark_with_no_word_part_gives_nothing() {
+        let params = [COMMAND_MARK.as_bytes()];
+
+        assert!(ShellMark::is_mark(&params));
+        assert_eq!(ShellMark::read(&params), None);
     }
 
     #[test]
