@@ -1,0 +1,86 @@
+# v0.2 Checklist
+
+* What has to be true before v0.2 is tagged.
+* v0.2 is Phase 5 in [ROADMAP.md](ROADMAP.md#phase-5-reactions): the reactions & their art.
+* Work top to bottom. Each code part needs the one before it.
+* Started December 7, 2026.
+
+## Contents
+
+* [1. Housekeeping](#1-housekeeping)
+* [2. Shell Events](#2-shell-events)
+* [3. Reactions](#3-reactions)
+* [4. Worth Doing Too](#4-worth-doing-too)
+* [5. Art](#5-art)
+* [6. Release](#6-release)
+* [Not in v0.2](#not-in-v02)
+
+## 1. Housekeeping
+
+* [x] Merge the Dependabot PRs: anyhow 1.0.105 (#24), clap 4.6.10 (#27), toml 1.2.3 (#28).
+* [x] CI passes on `main` on macOS & Linux.
+* [x] Mark Phase 5 as In Progress in the roadmap.
+
+## 2. Shell Events
+
+* [ ] #11 One list of shell events, handed to the cat code as plain data.
+  * [ ] A key typed. From the input thread.
+  * [ ] A command started, with its first word only. Needs a new mark, because the shells only mark the prompt today.
+    * zsh: send it from `_meowsh_preexec`.
+    * bash: there is no preexec. `PS0` needs bash 4.4, but macOS ships bash 3.2, so it needs a `DEBUG` trap too.
+  * [ ] A command done, with its exit status & how long it ran. Time it in Rust, from start to prompt.
+  * [ ] Focus lost & focus gained. Turn on focus reports & hide them from programs that did not ask. Shared with #22.
+  * [ ] Tests for each event, in bash & zsh.
+  * [ ] Nothing changes for the user yet.
+
+## 3. Reactions
+
+* [ ] A sleeping cat ignores every reaction. One rule, one test, used by all four.
+* [ ] #13 Watch while a program runs & nap on a long run.
+  * [ ] Adds the watching mode to `Mode` in `src/cat.rs`.
+  * [ ] The long run time is a named `const`.
+  * [ ] The cat wakes when the run ends.
+* [ ] #12 Look up when you type, then go back to what it was doing.
+* [ ] #15 Flinch when a command fails.
+  * [ ] Ctrl C is not a failure. Decide whether only status 130 counts, or every signal (128 & up).
+* [ ] #14 Perk up for a coding agent.
+  * [ ] Uses the first word only. Never the full line.
+  * [ ] The agent names live in one named list: `claude`, `codex` & others.
+* [ ] Each reaction plays at the right moment, with `MEOWSH_CLOCK_SPEED=60` too.
+
+## 4. Worth Doing Too
+
+* [ ] #10 The cat is blurry in VS Code. VS Code is one of the two terminals v0.2 promises, so this one matters most.
+* [ ] #22 Stop animating when the window is not focused. Most of the work is done by #11.
+* [ ] #21 Hide the bar when the window is too short. Small & a good first issue.
+
+## 5. Art
+
+* Last, because the art is still being drawn. The reactions use `sit` until then.
+* [ ] `look_up`: 2 frames.
+* [ ] `flinch`: 2 frames.
+* [ ] `perk_up`: 3 frames.
+* [ ] `wake`: 5 frames. Optional, for waking at the end of a long run.
+* [ ] Each one checked with `meowsh preview`.
+* [ ] Swap out the `sit` stand-ins.
+* [ ] Add them to [FRAMES.md](FRAMES.md).
+
+## 6. Release
+
+* [ ] Phase 5's **Done when** is true in kitty & in the VS Code terminal, on macOS.
+* [ ] `vim`, Claude Code, tmux, ssh & Ctrl C still behave the same inside Meowsh.
+* [ ] Bump `version` in `Cargo.toml` to `0.2.0`.
+* [ ] Add `CHANGELOG.md`, with v0.1.0 & v0.2.0.
+* [ ] Record a new `docs/media/meowsh.gif` that shows a reaction.
+* [ ] Mark Phase 5 Done & update the date in the roadmap.
+* [ ] `cargo publish --dry-run` passes & the package has no Blender files.
+* [ ] Tag `v0.2.0`, publish to crates.io & make the GitHub release.
+* [ ] `cargo install meowsh` gives 0.2.0 on a clean machine.
+* [ ] Close #11 to #15 & any of #10, #21 & #22 that went in.
+
+## Not in v0.2
+
+* #16 Test on Linux. Needed for v1.0.
+* #17 Ghostty & WezTerm, #18 fish.
+* #19 `meowsh doctor`, #20 shell completions, #23 live art preview.
+* Phase 6 commands, `eat` & the bowl. Those are v0.3.
