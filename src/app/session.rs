@@ -12,6 +12,7 @@ use crate::term::filter::OutputFilter;
 use crate::term::painter::{BarArea, DrawingWay, Painter};
 use crate::term::pty::{ShellGuard, open_pty, resize_pty, spawn_shell};
 use crate::term::raw;
+use crate::term::shell_mark::ShellMark;
 use anyhow::{Context, Result};
 use portable_pty::{CommandBuilder, MasterPty};
 use signal_hook::iterator::Signals;
@@ -32,6 +33,13 @@ const DRAW_PAUSE: Duration = Duration::from_millis(30);
 
 /// The error when every helper thread is gone before the shell's output ended.
 const QUEUE_CLOSED: &str = "session event queue closed unexpectedly";
+
+/// A shell mark & when the main loop read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeardMark {
+    pub mark: ShellMark,
+    pub at: Instant,
+}
 
 /// A running shell, with the terminal in raw mode until the session is dropped.
 pub struct Session {
@@ -127,7 +135,7 @@ impl Session {
                 resize_pty(master.as_ref(), layout.shell_size(size))?;
                 Ok(layout)
             },
-            |output, wiped| {
+            |output, wiped, _marks| {
                 let size = raw::read_size()?;
                 let area = BarArea::new(Layout::new(size.rows), size);
                 if wiped {
@@ -191,7 +199,7 @@ fn forward_session<W: Write>(
     output: W,
     filter: OutputFilter,
     resize: impl FnMut(&mut W) -> Result<Layout>,
-    draw: impl FnMut(&mut W, bool) -> Result<Option<Duration>>,
+    draw: impl FnMut(&mut W, bool, Vec<HeardMark>) -> Result<Option<Duration>>,
 ) -> Result<()> {
     // The input thread may stay blocked on stdin, so it is not joined.
     let _input_thread = start_input_thread(writer, sender.clone())?;
@@ -206,22 +214,24 @@ fn forward_session<W: Write>(
 /// The main loop: handles events until shell output ends or a helper thread fails.
 ///
 /// Shell output passes through `filter` on its way out. `resize` shares the rows again after
-/// the window changed size and returns the new layout. `draw` draws the bar & is told whether
-/// the bar may have been wiped. It is called at the start, after a wipe & after a resize, once
-/// the output pauses. It returns how long until it should be called again, such as when the
-/// next frame of an animation is due, or `None` if nothing changes until the next event.
+/// the window changed size and returns the new layout. `draw` draws the bar, is told whether
+/// the bar may have been wiped & is handed the shell marks read since it last ran. It is
+/// called at the start, after a wipe, after a resize & after a mark, once the output pauses.
+/// It returns how long until it should be called again, such as when the next frame of an
+/// animation is due, or `None` if nothing changes until the next event.
 pub fn forward_events<W: Write>(
     receiver: Receiver<Event>,
     mut output: W,
     mut filter: OutputFilter,
     mut resize: impl FnMut(&mut W) -> Result<Layout>,
-    mut draw: impl FnMut(&mut W, bool) -> Result<Option<Duration>>,
+    mut draw: impl FnMut(&mut W, bool, Vec<HeardMark>) -> Result<Option<Duration>>,
 ) -> Result<()> {
     // Kept between events, so it is not allocated again for every piece of output.
     let mut filtered = Vec::new();
     // The bar starts empty, so it is drawn at the first pause.
     let mut draw_waiting = true;
     let mut wiped = false;
+    let mut marks = Vec::new();
     // When the bar asked to be drawn again.
     let mut draw_again_at: Option<Instant> = None;
     loop {
@@ -239,7 +249,9 @@ pub fn forward_events<W: Write>(
             }
             // A program holding the screen is still drawing, so the bar waits until it lets go.
             if !filter.screen_held() {
-                let again = catch_panic("draw handler panicked", || draw(&mut output, wiped))?;
+                let heard = std::mem::take(&mut marks);
+                let again =
+                    catch_panic("draw handler panicked", || draw(&mut output, wiped, heard))?;
                 draw_again_at = again.map(|delay| Instant::now() + delay);
                 draw_waiting = false;
                 wiped = false;
@@ -256,6 +268,12 @@ pub fn forward_events<W: Write>(
                 output.flush().context("could not flush shell output")?;
                 if filter.take_bar_wiped() {
                     wiped = true;
+                    draw_waiting = true;
+                }
+                let read = filter.take_marks();
+                if !read.is_empty() {
+                    let at = Instant::now();
+                    marks.extend(read.into_iter().map(|mark| HeardMark { mark, at }));
                     draw_waiting = true;
                 }
             }
@@ -304,7 +322,11 @@ pub fn keep_layout<W>(_output: &mut W) -> Result<Layout> {
 
 /// A draw handler for the main loop tests that draws nothing & never asks to draw again.
 #[cfg(test)]
-pub fn draw_nothing<W>(_output: &mut W, _wiped: bool) -> Result<Option<Duration>> {
+pub fn draw_nothing<W>(
+    _output: &mut W,
+    _wiped: bool,
+    _marks: Vec<HeardMark>,
+) -> Result<Option<Duration>> {
     Ok(None)
 }
 
@@ -313,7 +335,9 @@ mod tests {
     use super::*;
     use crate::cat::player::Player;
     use crate::term::bar::{BAR_ROWS, limit_scrolling};
-    use crate::term::escape::{CSI, ERASE_SCREEN, HOLD_SCREEN, RELEASE_SCREEN, SCROLL_REGION};
+    use crate::term::escape::{
+        BELL, CSI, ERASE_SCREEN, HOLD_SCREEN, OSC, PROMPT_MARK, RELEASE_SCREEN, SCROLL_REGION,
+    };
     use crate::term::pty::forward_output;
     use crate::term::test_terminal::{run_in_test_terminal, terminal_settings, test_name};
     use portable_pty::PtySize;
@@ -604,7 +628,7 @@ mod tests {
             &mut output,
             test_filter(),
             keep_layout,
-            |output: &mut &mut Vec<u8>, wiped| {
+            |output: &mut &mut Vec<u8>, wiped, _marks| {
                 output.extend_from_slice(if wiped { DRAWN_AFTER_WIPE } else { DRAWN });
                 // The feeding thread may have finished already, which is fine.
                 let _ = drawn_sender.send(());
@@ -704,13 +728,60 @@ mod tests {
     }
 
     #[test]
+    fn shell_marks_are_handed_to_the_next_drawing_once() -> Result<()> {
+        let mark = format!("{OSC}{PROMPT_MARK};1{BELL}");
+        let (sender, receiver) = sync_channel(4);
+        let (drawn_sender, drawn_receiver) = std::sync::mpsc::channel();
+        let feeding = thread::spawn(move || -> Result<()> {
+            // The first drawing comes at the start, the second after the mark.
+            drawn_receiver.recv()?;
+            sender.send(Event::Output(format!("out{mark}").into_bytes()))?;
+            drawn_receiver.recv()?;
+            sender.send(Event::OutputFinished(Ok(())))?;
+            Ok(())
+        });
+        let mut output = Vec::new();
+        let mut handed = Vec::new();
+
+        forward_events(
+            receiver,
+            &mut output,
+            test_filter(),
+            keep_layout,
+            |_, _, marks: Vec<HeardMark>| {
+                handed.push(
+                    marks
+                        .into_iter()
+                        .map(|heard| heard.mark)
+                        .collect::<Vec<_>>(),
+                );
+                let _ = drawn_sender.send(());
+                Ok(None)
+            },
+        )?;
+        feeding
+            .join()
+            .map_err(|_| anyhow::anyhow!("feeding thread panicked"))??;
+
+        assert_eq!(output, b"out");
+        assert_eq!(handed, [vec![], vec![ShellMark::Prompt { exit_status: 1 }]]);
+        Ok(())
+    }
+
+    #[test]
     fn a_draw_panic_closes_the_session() -> Result<()> {
         let (sender, receiver) = sync_channel(1);
         let mut output = Vec::new();
 
-        let result = forward_events(receiver, &mut output, test_filter(), keep_layout, |_, _| {
-            panic!("test draw panic");
-        });
+        let result = forward_events(
+            receiver,
+            &mut output,
+            test_filter(),
+            keep_layout,
+            |_, _, _| {
+                panic!("test draw panic");
+            },
+        );
 
         assert!(matches!(result, Err(error) if error.to_string() == "draw handler panicked"));
         assert!(queue_is_closed(&sender));
