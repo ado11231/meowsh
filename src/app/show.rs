@@ -54,3 +54,49 @@ impl Show {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cat::day::Schedule;
+    use anyhow::{Context, Result};
+
+    /// Ten in the morning, in free time.
+    const MORNING: u64 = 10 * 60 * 60;
+
+    /// A bar with room for the cat to walk.
+    const BAR_WIDTH: u32 = 1000;
+
+    /// The animation in the bar at `seconds` after the start.
+    fn animation_at(show: &mut Show, seconds: u64) -> Result<&'static str> {
+        let scene = show.scene(Duration::from_secs(seconds), BAR_WIDTH);
+        let picture = scene
+            .pictures
+            .first()
+            .context("the cat should be in the bar")?;
+        Ok(picture.animation)
+    }
+
+    #[test]
+    fn with_a_fast_clock_the_cat_still_naps_after_a_long_run_in_real_time() -> Result<()> {
+        let cat = Box::new(Cat::new(Schedule::default(), 7)?);
+        let clock = Clock::made_up(MORNING, 60);
+        let mut show = Show::Cat { cat, clock };
+        let command = ShellEvent::CommandStarted {
+            first_word: String::from("make"),
+        };
+        show.hear(&command, Duration::ZERO);
+
+        // 119 seconds is nearly two hours on the cat's clock, but not a long run yet.
+        assert_eq!(animation_at(&mut show, 119)?, "sit");
+        assert_eq!(animation_at(&mut show, 120)?, "sleep");
+
+        let done = ShellEvent::CommandDone {
+            exit_status: 0,
+            ran_for: Some(Duration::from_secs(121)),
+        };
+        show.hear(&done, Duration::from_secs(121));
+        assert_ne!(animation_at(&mut show, 121)?, "sleep");
+        Ok(())
+    }
+}

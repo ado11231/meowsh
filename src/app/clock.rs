@@ -37,6 +37,13 @@ impl Clock {
         Ok(Self { start, speed })
     }
 
+    /// A clock starting `start` seconds after midnight & running `speed` times faster, for
+    /// tests.
+    #[cfg(test)]
+    pub fn made_up(start: u64, speed: u32) -> Self {
+        Self { start, speed }
+    }
+
     /// The time `since_start` after Meowsh started.
     pub fn time(self, since_start: Duration) -> Time {
         let run_ms = since_start
