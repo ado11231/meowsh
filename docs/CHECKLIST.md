@@ -35,12 +35,12 @@
 
 ## 3. Reactions
 
-* [ ] A sleeping cat ignores every reaction. One rule, one test, used by all four.
-* [ ] #13 Watch while a program runs & nap on a long run.
-  * [ ] Adds the watching mode to `Mode` in `src/cat.rs`.
-  * [ ] The long run time is a named `const`.
-  * [ ] The cat wakes when the run ends.
-* [ ] #12 Look up when you type, then go back to what it was doing.
+* [x] A sleeping cat ignores every reaction. One rule, one test, used by all four.
+* [x] #13 Watch while a program runs & nap on a long run.
+  * [x] Adds the watching mode to `Mode` in `src/cat.rs`.
+  * [x] The long run time is a named `const`.
+  * [x] The cat wakes when the run ends.
+* [x] #12 Look up when you type, then go back to what it was doing.
 * [ ] #15 Flinch when a command fails.
   * [ ] Ctrl C is not a failure. Decide whether only status 130 counts, or every signal (128 & up).
 * [ ] #14 Perk up for a coding agent.
