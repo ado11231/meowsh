@@ -5,12 +5,14 @@
 //! * `day`: turns the time of day into meal, nap, night, or free time.
 //! * `motion`: where the cat is in the bar & walking it from one spot to another.
 //! * `player`: plays one animation by its timing.
+//! * `reaction`: short reactions on top of a mode, such as looking up.
 //! * `shell_event`: what happens in the shell, as plain data the cat can react to.
 
 pub mod action;
 pub mod day;
 pub mod motion;
 pub mod player;
+pub mod reaction;
 pub mod shell_event;
 
 use crate::anim::{self, Animation, CANVAS};
@@ -21,6 +23,7 @@ use day::{PartOfDay, SECONDS_PER_DAY, Schedule};
 use fastrand::Rng;
 use motion::Walk;
 use player::Player;
+use reaction::{Kind, Reaction};
 use shell_event::ShellEvent;
 use std::ops::RangeInclusive;
 use std::time::Duration;
@@ -42,6 +45,9 @@ const PLAY_ANIMATION: &str = "play";
 
 /// The animation the cat runs with. Until it is drawn, the cat walks.
 const RUN_ANIMATION: &str = "run";
+
+/// The animation the cat looks up at you with. Until it is drawn, the cat sits.
+const LOOK_UP_ANIMATION: &str = "look_up";
 
 /// How far right a left facing picture is drawn from a right facing one at the same spot,
 /// so the cat turns around `CANVAS.turn_x` instead of the middle of the canvas. Below 0, it
@@ -66,6 +72,9 @@ const STAY_SECONDS: RangeInclusive<u64> = 10..=40;
 
 /// How long a program runs before the cat watching it naps.
 const LONG_RUN: Duration = Duration::from_secs(2 * 60);
+
+/// How long the cat looks up after the last key typed.
+const LOOK_UP_TIME: Duration = Duration::from_millis(1500);
 
 /// The time, as the cat is told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +147,7 @@ struct Animations {
     eat: &'static Animation,
     play: &'static Animation,
     run: &'static Animation,
+    look_up: &'static Animation,
 }
 
 impl Animations {
@@ -151,6 +161,7 @@ impl Animations {
             eat: anim::find(EAT_ANIMATION).unwrap_or(sit),
             play: anim::find(PLAY_ANIMATION).unwrap_or(sit),
             run: anim::find(RUN_ANIMATION).unwrap_or(walk),
+            look_up: anim::find(LOOK_UP_ANIMATION).unwrap_or(sit),
         })
     }
 }
@@ -168,6 +179,8 @@ pub struct Cat {
     last_meal: Option<Meal>,
     /// When the program running now started, or `None` at the prompt.
     program_started: Option<Duration>,
+    /// The reaction playing on top of the mode, if one is.
+    reaction: Option<Reaction>,
     /// Makes the cat's choices. The same seed makes the same choices.
     rng: Rng,
 }
@@ -184,6 +197,7 @@ impl Cat {
             facing: Facing::Right,
             last_meal: None,
             program_started: None,
+            reaction: None,
             rng: Rng::with_seed(seed),
         })
     }
@@ -197,6 +211,11 @@ impl Cat {
         let now = time.since_start;
         self.pick_mode(time);
         self.watch_program(now);
+        self.end_reaction(now);
+        if let Some(reaction) = self.reaction {
+            self.x = self.x.clamp(LEFT_END, right_end);
+            return self.scene(reaction.animation(), reaction.at(now).frame);
+        }
         self.pick_rest(now, right_end);
         self.arrive_home(time);
         let (animation, frame) = match self.mode {
@@ -214,6 +233,11 @@ impl Cat {
                 (player.animation(), player.at(now).frame)
             }
         };
+        self.scene(animation, frame)
+    }
+
+    /// The cat showing `frame` of `animation` where it is.
+    fn scene(&self, animation: &'static Animation, frame: usize) -> Scene {
         Scene {
             pictures: vec![ScenePicture {
                 animation: animation.name,
@@ -234,7 +258,48 @@ impl Cat {
                 self.program_started.get_or_insert(now);
             }
             ShellEvent::CommandDone { .. } => self.program_started = None,
+            // Keys typed into a running program are for the program, not the cat.
+            ShellEvent::Typed if self.program_started.is_none() => self.look_up(now),
             ShellEvent::Typed | ShellEvent::FocusLost | ShellEvent::FocusGained => {}
+        }
+    }
+
+    /// True unless the cat sleeps, for the day or on a long run. The one rule every
+    /// reaction goes by.
+    fn can_react(&self) -> bool {
+        !matches!(
+            self.mode,
+            Mode::Sleeping(_) | Mode::Watching { napping: true, .. }
+        )
+    }
+
+    /// Looks up at you, or keeps looking if it already is.
+    fn look_up(&mut self, now: Duration) {
+        if !self.can_react() {
+            return;
+        }
+        match &mut self.reaction {
+            Some(reaction) if reaction.kind() == Kind::LookUp => {
+                reaction.extend(now, LOOK_UP_TIME);
+            }
+            _ => {
+                let animation = self.animations.look_up;
+                self.reaction = Some(Reaction::start(Kind::LookUp, animation, now, LOOK_UP_TIME));
+            }
+        }
+    }
+
+    /// Ends a reaction that has played for its time. A walk it stopped starts again from
+    /// where the cat stands, so the cat does not jump ahead.
+    fn end_reaction(&mut self, now: Duration) {
+        if self.reaction.is_some_and(|reaction| reaction.is_done(now)) {
+            self.reaction = None;
+            match &mut self.mode {
+                Mode::Free(Rest::Moving(walk)) | Mode::GoingHome { walk, .. } => {
+                    *walk = Walk::start(walk.animation(), self.x, walk.destination(), now);
+                }
+                _ => {}
+            }
         }
     }
 
@@ -242,6 +307,9 @@ impl Cat {
     /// until something happens. A new part of the day is noticed at the next frame, which
     /// is soon, because every animation the cat plays loops.
     pub fn until_next_change(&self, since_start: Duration) -> Option<Duration> {
+        if let Some(reaction) = self.reaction {
+            return Some(reaction.until_next_change(since_start));
+        }
         match self.mode {
             Mode::Free(Rest::Moving(walk)) | Mode::GoingHome { walk, .. } => {
                 walk.until_next_frame(since_start)
@@ -646,6 +714,7 @@ mod tests {
             cat.hear(event, now.since_start);
             update(&mut cat, now, BAR_WIDTH)?;
             assert_eq!(cat.mode, asleep, "after {event:?}");
+            assert_eq!(cat.reaction, None, "after {event:?}");
         }
         Ok(())
     }
@@ -737,6 +806,66 @@ mod tests {
             "{:?}",
             cat.mode
         );
+        Ok(())
+    }
+
+    #[test]
+    fn typing_at_the_prompt_the_cat_looks_up_then_walks_on_from_where_it_stopped() -> Result<()> {
+        let mut cat = cat()?;
+        let left = leave_home(&mut cat, MORNING)?;
+        let at = |time: Duration| Time {
+            since_start: time,
+            clock: MORNING,
+        };
+        let spot = cat.x;
+        let Mode::Free(Rest::Moving(walk)) = cat.mode else {
+            anyhow::bail!("the cat should walk away from home, not {:?}", cat.mode);
+        };
+
+        cat.hear(&ShellEvent::Typed, left);
+        let looking = update(&mut cat, at(left), BAR_WIDTH)?;
+        assert_eq!(looking.animation, cat.animations.look_up.name);
+        assert_eq!(
+            cat.until_next_change(left).map(|next| next <= LOOK_UP_TIME),
+            Some(true)
+        );
+
+        let after = left + LOOK_UP_TIME;
+        let walking_on = update(&mut cat, at(after), BAR_WIDTH)?;
+        assert_eq!(cat.reaction, None);
+        assert_eq!((walking_on.animation, cat.x), (WALK_ANIMATION, spot));
+        let Mode::Free(Rest::Moving(walk_on)) = cat.mode else {
+            anyhow::bail!("the cat should walk on, not {:?}", cat.mode);
+        };
+        assert_eq!(walk_on.destination(), walk.destination());
+        Ok(())
+    }
+
+    #[test]
+    fn the_cat_keeps_looking_up_while_you_type() -> Result<()> {
+        let mut cat = cat()?;
+        cat.hear(&ShellEvent::Typed, Duration::ZERO);
+        update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+
+        cat.hear(&ShellEvent::Typed, Duration::from_secs(1));
+        update(&mut cat, time(MORNING, 2), BAR_WIDTH)?;
+        assert!(
+            cat.reaction.is_some(),
+            "still looking 1 second after the last key"
+        );
+
+        update(&mut cat, time(MORNING, 3), BAR_WIDTH)?;
+        assert_eq!(cat.reaction, None);
+        Ok(())
+    }
+
+    #[test]
+    fn keys_typed_into_a_running_program_are_not_for_the_cat() -> Result<()> {
+        let mut cat = cat()?;
+        cat.hear(&started("vim"), Duration::ZERO);
+        cat.hear(&ShellEvent::Typed, Duration::ZERO);
+        update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+        assert_eq!(cat.reaction, None);
         Ok(())
     }
 }
