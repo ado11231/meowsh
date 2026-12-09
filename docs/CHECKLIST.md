@@ -41,8 +41,8 @@
   * [x] The long run time is a named `const`.
   * [x] The cat wakes when the run ends.
 * [x] #12 Look up when you type, then go back to what it was doing.
-* [ ] #15 Flinch when a command fails.
-  * [ ] Ctrl C is not a failure. Decide whether only status 130 counts, or every signal (128 & up).
+* [x] #15 Flinch when a command fails.
+  * [x] Ctrl C is not a failure. No signal is: status 128 & up never flinches, so Ctrl Z & broken pipes do not either.
 * [ ] #14 Perk up for a coding agent.
   * [ ] Uses the first word only. Never the full line.
   * [ ] The agent names live in one named list: `claude`, `codex` & others.
