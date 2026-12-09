@@ -43,9 +43,9 @@
 * [x] #12 Look up when you type, then go back to what it was doing.
 * [x] #15 Flinch when a command fails.
   * [x] Ctrl C is not a failure. No signal is: status 128 & up never flinches, so Ctrl Z & broken pipes do not either.
-* [ ] #14 Perk up for a coding agent.
-  * [ ] Uses the first word only. Never the full line.
-  * [ ] The agent names live in one named list: `claude`, `codex` & others.
+* [x] #14 Perk up for a coding agent.
+  * [x] Uses the first word only. Never the full line.
+  * [x] The agent names live in one named list: `claude`, `codex` & others.
 * [ ] Each reaction plays at the right moment, with `MEOWSH_CLOCK_SPEED=60` too.
 
 ## 4. Worth Doing Too
