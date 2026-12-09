@@ -12,8 +12,9 @@ const PREVIEW_X: u32 = 0;
 
 /// What plays in the bar.
 pub enum Show {
-    /// The cat, picking what to do by `clock`.
-    Cat { cat: Cat, clock: Clock },
+    /// The cat, picking what to do by `clock`. Boxed, because it is far bigger than a
+    /// preview.
+    Cat { cat: Box<Cat>, clock: Clock },
     /// One animation, played in place at the left end, for `meowsh preview`.
     Preview(Player),
 }

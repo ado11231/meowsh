@@ -101,7 +101,7 @@ fn run(
             Some(animation) => Show::Preview(Player::start(animation, Duration::ZERO)),
             None => Show::Cat {
                 // A new seed each run, so each cat makes its own choices.
-                cat: Cat::new(Schedule::default(), fastrand::u64(..))?,
+                cat: Box::new(Cat::new(Schedule::default(), fastrand::u64(..))?),
                 clock: Clock::from_env()?,
             },
         };
