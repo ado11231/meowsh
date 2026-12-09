@@ -5,7 +5,7 @@
 //! * `day`: turns the time of day into meal, nap, night, or free time.
 //! * `motion`: where the cat is in the bar & walking it from one spot to another.
 //! * `player`: plays one animation by its timing.
-//! * `reaction`: short reactions on top of a mode, such as looking up.
+//! * `reaction`: short reactions on top of a mode, such as looking up or flinching.
 //! * `shell_event`: what happens in the shell, as plain data the cat can react to.
 
 pub mod action;
@@ -49,6 +49,9 @@ const RUN_ANIMATION: &str = "run";
 /// The animation the cat looks up at you with. Until it is drawn, the cat sits.
 const LOOK_UP_ANIMATION: &str = "look_up";
 
+/// The animation the cat flinches with. Until it is drawn, the cat sits.
+const FLINCH_ANIMATION: &str = "flinch";
+
 /// How far right a left facing picture is drawn from a right facing one at the same spot,
 /// so the cat turns around `CANVAS.turn_x` instead of the middle of the canvas. Below 0, it
 /// is drawn further left.
@@ -75,6 +78,13 @@ const LONG_RUN: Duration = Duration::from_secs(2 * 60);
 
 /// How long the cat looks up after the last key typed.
 const LOOK_UP_TIME: Duration = Duration::from_millis(1500);
+
+/// How long the cat flinches when a command fails.
+const FLINCH_TIME: Duration = Duration::from_secs(1);
+
+/// The lowest exit status a signal gives, such as 130 for Ctrl C or 148 for Ctrl Z. A
+/// command stopped by a signal did not fail, so the cat does not flinch.
+const FIRST_SIGNAL_STATUS: i32 = 128;
 
 /// The time, as the cat is told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,6 +158,7 @@ struct Animations {
     play: &'static Animation,
     run: &'static Animation,
     look_up: &'static Animation,
+    flinch: &'static Animation,
 }
 
 impl Animations {
@@ -162,6 +173,7 @@ impl Animations {
             play: anim::find(PLAY_ANIMATION).unwrap_or(sit),
             run: anim::find(RUN_ANIMATION).unwrap_or(walk),
             look_up: anim::find(LOOK_UP_ANIMATION).unwrap_or(sit),
+            flinch: anim::find(FLINCH_ANIMATION).unwrap_or(sit),
         })
     }
 }
@@ -257,9 +269,18 @@ impl Cat {
                 // does not start the run again.
                 self.program_started.get_or_insert(now);
             }
-            ShellEvent::CommandDone { .. } => self.program_started = None,
+            ShellEvent::CommandDone { exit_status, .. } => {
+                // With no start, the prompt was only drawn again, such as after Enter on an
+                // empty line, & the status is from an earlier command.
+                let ran = self.program_started.take().is_some();
+                if ran && (1..FIRST_SIGNAL_STATUS).contains(exit_status) {
+                    self.react(Kind::Flinch, now);
+                }
+            }
             // Keys typed into a running program are for the program, not the cat.
-            ShellEvent::Typed if self.program_started.is_none() => self.look_up(now),
+            ShellEvent::Typed if self.program_started.is_none() => {
+                self.react(Kind::LookUp, now);
+            }
             ShellEvent::Typed | ShellEvent::FocusLost | ShellEvent::FocusGained => {}
         }
     }
@@ -273,19 +294,18 @@ impl Cat {
         )
     }
 
-    /// Looks up at you, or keeps looking if it already is.
-    fn look_up(&mut self, now: Duration) {
+    /// Starts `kind` at `now`, or keeps it going if it is already playing.
+    fn react(&mut self, kind: Kind, now: Duration) {
         if !self.can_react() {
             return;
         }
+        let (animation, lasts) = match kind {
+            Kind::LookUp => (self.animations.look_up, LOOK_UP_TIME),
+            Kind::Flinch => (self.animations.flinch, FLINCH_TIME),
+        };
         match &mut self.reaction {
-            Some(reaction) if reaction.kind() == Kind::LookUp => {
-                reaction.extend(now, LOOK_UP_TIME);
-            }
-            _ => {
-                let animation = self.animations.look_up;
-                self.reaction = Some(Reaction::start(Kind::LookUp, animation, now, LOOK_UP_TIME));
-            }
+            Some(reaction) if reaction.kind() == kind => reaction.extend(now, lasts),
+            _ => self.reaction = Some(Reaction::start(kind, animation, now, lasts)),
         }
     }
 
@@ -865,6 +885,56 @@ mod tests {
         cat.hear(&started("vim"), Duration::ZERO);
         cat.hear(&ShellEvent::Typed, Duration::ZERO);
         update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+        assert_eq!(cat.reaction, None);
+        Ok(())
+    }
+
+    /// The reaction playing after a command runs & ends with `exit_status`.
+    fn reaction_after(exit_status: i32) -> Result<Option<Kind>> {
+        let mut cat = cat()?;
+        cat.hear(&started("make"), Duration::ZERO);
+        update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+        cat.hear(&done(exit_status, 1), Duration::from_secs(1));
+        update(&mut cat, time(MORNING, 1), BAR_WIDTH)?;
+        Ok(cat.reaction.map(|reaction| reaction.kind()))
+    }
+
+    #[test]
+    fn the_cat_flinches_when_a_command_fails() -> Result<()> {
+        assert_eq!(reaction_after(1)?, Some(Kind::Flinch));
+        assert_eq!(reaction_after(FIRST_SIGNAL_STATUS - 1)?, Some(Kind::Flinch));
+        assert_eq!(reaction_after(0)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_command_stopped_by_a_signal_such_as_ctrl_c_is_not_a_failure() -> Result<()> {
+        // Ctrl C, Ctrl Z, a broken pipe & a kill.
+        for exit_status in [130, 148, 141, 137] {
+            assert_eq!(reaction_after(exit_status)?, None, "status {exit_status}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_prompt_drawn_again_with_an_old_failure_is_not_a_new_one() -> Result<()> {
+        let mut cat = cat()?;
+        cat.hear(&done(1, 0), Duration::ZERO);
+        update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+        assert_eq!(cat.reaction, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_cat_napping_on_a_long_run_does_not_flinch_when_it_fails() -> Result<()> {
+        let mut cat = cat()?;
+        let long_run = LONG_RUN.as_secs();
+        cat.hear(&started("make"), Duration::ZERO);
+        update(&mut cat, time(MORNING, long_run), BAR_WIDTH)?;
+        assert!(matches!(cat.mode, Mode::Watching { napping: true, .. }));
+
+        cat.hear(&done(1, long_run), LONG_RUN);
+        update(&mut cat, time(MORNING, long_run), BAR_WIDTH)?;
         assert_eq!(cat.reaction, None);
         Ok(())
     }
