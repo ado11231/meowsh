@@ -5,7 +5,7 @@
 //! * `day`: turns the time of day into meal, nap, night, or free time.
 //! * `motion`: where the cat is in the bar & walking it from one spot to another.
 //! * `player`: plays one animation by its timing.
-//! * `reaction`: short reactions on top of a mode, such as looking up or flinching.
+//! * `reaction`: short reactions on top of a mode: look up, flinch & perk up.
 //! * `shell_event`: what happens in the shell, as plain data the cat can react to.
 
 pub mod action;
@@ -52,6 +52,19 @@ const LOOK_UP_ANIMATION: &str = "look_up";
 /// The animation the cat flinches with. Until it is drawn, the cat sits.
 const FLINCH_ANIMATION: &str = "flinch";
 
+/// The animation the cat perks up with. Until it is drawn, the cat sits.
+const PERK_UP_ANIMATION: &str = "perk_up";
+
+/// The coding agents the cat perks up for, by the name of the program.
+const CODING_AGENTS: [&str; 6] = [
+    "claude",
+    "codex",
+    "gemini",
+    "aider",
+    "opencode",
+    "cursor-agent",
+];
+
 /// How far right a left facing picture is drawn from a right facing one at the same spot,
 /// so the cat turns around `CANVAS.turn_x` instead of the middle of the canvas. Below 0, it
 /// is drawn further left.
@@ -81,6 +94,9 @@ const LOOK_UP_TIME: Duration = Duration::from_millis(1500);
 
 /// How long the cat flinches when a command fails.
 const FLINCH_TIME: Duration = Duration::from_secs(1);
+
+/// How long the cat perks up when a coding agent starts.
+const PERK_UP_TIME: Duration = Duration::from_secs(2);
 
 /// The lowest exit status a signal gives, such as 130 for Ctrl C or 148 for Ctrl Z. A
 /// command stopped by a signal did not fail, so the cat does not flinch.
@@ -159,6 +175,7 @@ struct Animations {
     run: &'static Animation,
     look_up: &'static Animation,
     flinch: &'static Animation,
+    perk_up: &'static Animation,
 }
 
 impl Animations {
@@ -174,6 +191,7 @@ impl Animations {
             run: anim::find(RUN_ANIMATION).unwrap_or(walk),
             look_up: anim::find(LOOK_UP_ANIMATION).unwrap_or(sit),
             flinch: anim::find(FLINCH_ANIMATION).unwrap_or(sit),
+            perk_up: anim::find(PERK_UP_ANIMATION).unwrap_or(sit),
         })
     }
 }
@@ -264,10 +282,15 @@ impl Cat {
     /// started. What it hears shows at the next update.
     pub fn hear(&mut self, event: &ShellEvent, now: Duration) {
         match event {
-            ShellEvent::CommandStarted { .. } => {
+            ShellEvent::CommandStarted { first_word } => {
                 // A command started inside a running program, such as by a nested shell,
                 // does not start the run again.
-                self.program_started.get_or_insert(now);
+                if self.program_started.is_none() {
+                    self.program_started = Some(now);
+                    if is_coding_agent(first_word) {
+                        self.react(Kind::PerkUp, now);
+                    }
+                }
             }
             ShellEvent::CommandDone { exit_status, .. } => {
                 // With no start, the prompt was only drawn again, such as after Enter on an
@@ -302,6 +325,7 @@ impl Cat {
         let (animation, lasts) = match kind {
             Kind::LookUp => (self.animations.look_up, LOOK_UP_TIME),
             Kind::Flinch => (self.animations.flinch, FLINCH_TIME),
+            Kind::PerkUp => (self.animations.perk_up, PERK_UP_TIME),
         };
         match &mut self.reaction {
             Some(reaction) if reaction.kind() == kind => reaction.extend(now, lasts),
@@ -517,6 +541,13 @@ fn free_time(animations: Animations, now: Duration) -> Mode {
         player: Player::start(animations.sit, now),
         until: now,
     })
+}
+
+/// True if `first_word` runs a coding agent, also when it is given with its folder, such as
+/// `~/.local/bin/claude`.
+fn is_coding_agent(first_word: &str) -> bool {
+    let program = first_word.rsplit('/').next().unwrap_or(first_word);
+    CODING_AGENTS.contains(&program)
 }
 
 /// Finds an animation the cat needs, by its folder name.
@@ -936,6 +967,33 @@ mod tests {
         cat.hear(&done(1, long_run), LONG_RUN);
         update(&mut cat, time(MORNING, long_run), BAR_WIDTH)?;
         assert_eq!(cat.reaction, None);
+        Ok(())
+    }
+
+    #[test]
+    fn the_cat_perks_up_for_a_coding_agent_then_watches_it() -> Result<()> {
+        for first_word in ["claude", "codex", "/Users/me/.local/bin/claude"] {
+            let mut cat = cat()?;
+            cat.hear(&started(first_word), Duration::ZERO);
+            update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+            let reaction = cat.reaction.map(|reaction| reaction.kind());
+            assert_eq!(reaction, Some(Kind::PerkUp), "{first_word}");
+
+            update(&mut cat, time(MORNING, PERK_UP_TIME.as_secs()), BAR_WIDTH)?;
+            assert_eq!(cat.reaction, None, "{first_word}");
+            assert!(matches!(cat.mode, Mode::Watching { .. }), "{first_word}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn other_programs_and_words_that_only_contain_an_agent_name_are_just_watched() -> Result<()> {
+        for first_word in ["cargo", "claude-notes", "myclaude", "claude/"] {
+            let mut cat = cat()?;
+            cat.hear(&started(first_word), Duration::ZERO);
+            update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+            assert_eq!(cat.reaction, None, "{first_word}");
+        }
         Ok(())
     }
 }

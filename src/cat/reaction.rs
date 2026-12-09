@@ -1,4 +1,4 @@
-//! Short reactions on top of a mode, such as looking up or flinching. Each plays for a moment where the
+//! Short reactions on top of a mode: look up, flinch & perk up. Each plays for a moment where the
 //! cat is, then the cat goes back to what it was doing.
 
 use super::player::{Player, Playing};
@@ -12,6 +12,8 @@ pub enum Kind {
     LookUp,
     /// It flinches when a command fails.
     Flinch,
+    /// It perks up when a coding agent starts.
+    PerkUp,
 }
 
 /// One reaction, playing until a set time.
