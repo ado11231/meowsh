@@ -64,6 +64,9 @@ const MEAL_SECONDS: u64 = 5 * 60;
 /// How long the cat sits or plays before it picks again, in seconds.
 const STAY_SECONDS: RangeInclusive<u64> = 10..=40;
 
+/// How long a program runs before the cat watching it naps.
+const LONG_RUN: Duration = Duration::from_secs(2 * 60);
+
 /// The time, as the cat is told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Time {
@@ -105,6 +108,9 @@ enum Mode {
     Eating { player: Player, until: u64 },
     /// It sleeps until the nap or the night ends.
     Sleeping(Player),
+    /// It sits & watches a program run where it is, or naps on a long run, until the
+    /// prompt is back.
+    Watching { player: Player, napping: bool },
 }
 
 /// What the cat goes home to do.
@@ -160,6 +166,8 @@ pub struct Cat {
     facing: Facing,
     /// The last meal it started, so it does not eat the same one twice.
     last_meal: Option<Meal>,
+    /// When the program running now started, or `None` at the prompt.
+    program_started: Option<Duration>,
     /// Makes the cat's choices. The same seed makes the same choices.
     rng: Rng,
 }
@@ -175,6 +183,7 @@ impl Cat {
             x: HOME_X,
             facing: Facing::Right,
             last_meal: None,
+            program_started: None,
             rng: Rng::with_seed(seed),
         })
     }
@@ -187,6 +196,7 @@ impl Cat {
         let right_end = bar_width.saturating_sub(CANVAS.width).max(LEFT_END);
         let now = time.since_start;
         self.pick_mode(time);
+        self.watch_program(now);
         self.pick_rest(now, right_end);
         self.arrive_home(time);
         let (animation, frame) = match self.mode {
@@ -198,7 +208,8 @@ impl Cat {
             }
             Mode::Free(Rest::Staying { player, .. })
             | Mode::Eating { player, .. }
-            | Mode::Sleeping(player) => {
+            | Mode::Sleeping(player)
+            | Mode::Watching { player, .. } => {
                 self.x = self.x.clamp(LEFT_END, right_end);
                 (player.animation(), player.at(now).frame)
             }
@@ -213,8 +224,19 @@ impl Cat {
         }
     }
 
-    /// Hears about something that happened in the shell. The cat does not react yet.
-    pub fn hear(&mut self, _event: &ShellEvent) {}
+    /// Hears about something that happened in the shell at `now`, the time since Meowsh
+    /// started. What it hears shows at the next update.
+    pub fn hear(&mut self, event: &ShellEvent, now: Duration) {
+        match event {
+            ShellEvent::CommandStarted { .. } => {
+                // A command started inside a running program, such as by a nested shell,
+                // does not start the run again.
+                self.program_started.get_or_insert(now);
+            }
+            ShellEvent::CommandDone { .. } => self.program_started = None,
+            ShellEvent::Typed | ShellEvent::FocusLost | ShellEvent::FocusGained => {}
+        }
+    }
 
     /// How long after `since_start` the scene changes, or `None` if it stays the same
     /// until something happens. A new part of the day is noticed at the next frame, which
@@ -231,6 +253,19 @@ impl Cat {
             }
             Mode::Eating { player, .. } | Mode::Sleeping(player) => {
                 player.until_next_frame(since_start)
+            }
+            Mode::Watching { player, napping } => {
+                let next_frame = player.until_next_frame(since_start);
+                let nap_in = match self.program_started {
+                    Some(started) if !napping => {
+                        Some((started + LONG_RUN).saturating_sub(since_start))
+                    }
+                    _ => None,
+                };
+                match (next_frame, nap_in) {
+                    (Some(next_frame), Some(nap_in)) => Some(next_frame.min(nap_in)),
+                    (next_frame, nap_in) => next_frame.or(nap_in),
+                }
             }
         }
     }
@@ -263,8 +298,33 @@ impl Cat {
                     self.mode = free_time(self.animations, now);
                 }
             }
-            (PartOfDay::Free, Mode::Free(_)) => {}
+            (PartOfDay::Free, Mode::Free(_) | Mode::Watching { .. }) => {}
             (PartOfDay::Free, _) => self.mode = free_time(self.animations, now),
+        }
+    }
+
+    /// In free time, watches a program while it runs & naps on a long run. Back at the
+    /// prompt, it is free again.
+    fn watch_program(&mut self, now: Duration) {
+        let long_run = self
+            .program_started
+            .is_some_and(|started| now >= started + LONG_RUN);
+        match (self.mode, self.program_started) {
+            // A run can already be long when watching starts, such as after a meal.
+            (Mode::Free(_) | Mode::Watching { napping: false, .. }, Some(_)) if long_run => {
+                self.mode = Mode::Watching {
+                    player: Player::start(self.animations.sleep, now),
+                    napping: true,
+                };
+            }
+            (Mode::Free(_), Some(_)) => {
+                self.mode = Mode::Watching {
+                    player: Player::start(self.animations.sit, now),
+                    napping: false,
+                };
+            }
+            (Mode::Watching { .. }, None) => self.mode = free_time(self.animations, now),
+            _ => {}
         }
     }
 
@@ -548,6 +608,135 @@ mod tests {
         assert!(!eating_at(MEAL_SECONDS)?);
         assert!(!eating_at(MEAL_SECONDS + 600)?);
         assert!(eating_at(SECONDS_PER_DAY)?);
+        Ok(())
+    }
+
+    /// A command `first_word` starting.
+    fn started(first_word: &str) -> ShellEvent {
+        ShellEvent::CommandStarted {
+            first_word: String::from(first_word),
+        }
+    }
+
+    /// A command ending after `seconds` with `exit_status`.
+    fn done(exit_status: i32, seconds: u64) -> ShellEvent {
+        ShellEvent::CommandDone {
+            exit_status,
+            ran_for: Some(Duration::from_secs(seconds)),
+        }
+    }
+
+    #[test]
+    fn a_sleeping_cat_ignores_everything_it_hears() -> Result<()> {
+        let mut cat = cat()?;
+        // The cat starts at home, so at nap time it falls asleep at once.
+        update(&mut cat, time(NAP_START, 0), BAR_WIDTH)?;
+        let asleep = cat.mode;
+        assert!(matches!(asleep, Mode::Sleeping(_)), "{asleep:?}");
+
+        let events = [
+            ShellEvent::Typed,
+            ShellEvent::FocusLost,
+            ShellEvent::FocusGained,
+            started("claude"),
+            done(1, 60 * 60),
+        ];
+        for (second, event) in (1..).zip(&events) {
+            let now = time(NAP_START, second);
+            cat.hear(event, now.since_start);
+            update(&mut cat, now, BAR_WIDTH)?;
+            assert_eq!(cat.mode, asleep, "after {event:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_cat_sits_and_watches_a_program_where_it_is_then_is_free_again() -> Result<()> {
+        let mut cat = cat()?;
+        let left = leave_home(&mut cat, MORNING)?;
+        let at = |seconds: u64| Time {
+            since_start: left + Duration::from_secs(seconds),
+            clock: MORNING,
+        };
+        let spot = cat.x;
+
+        cat.hear(&started("cargo"), at(1).since_start);
+        let watching = update(&mut cat, at(1), BAR_WIDTH)?;
+        assert_eq!(cat.x, spot, "it stops where it is");
+        assert_eq!(watching.animation, SIT_ANIMATION);
+        assert!(matches!(cat.mode, Mode::Watching { napping: false, .. }));
+
+        cat.hear(&done(0, 30), at(30).since_start);
+        update(&mut cat, at(30), BAR_WIDTH)?;
+        assert!(matches!(cat.mode, Mode::Free(_)), "{:?}", cat.mode);
+        Ok(())
+    }
+
+    #[test]
+    fn a_command_done_before_the_next_update_does_not_stop_the_cat() -> Result<()> {
+        let mut cat = cat()?;
+        let left = leave_home(&mut cat, MORNING)?;
+        let moving = cat.mode;
+
+        cat.hear(&started("ls"), left);
+        cat.hear(&done(0, 0), left);
+        update(
+            &mut cat,
+            Time {
+                since_start: left,
+                clock: MORNING,
+            },
+            BAR_WIDTH,
+        )?;
+        assert_eq!(cat.mode, moving);
+        Ok(())
+    }
+
+    #[test]
+    fn on_a_long_run_the_cat_naps_and_wakes_when_it_ends() -> Result<()> {
+        let mut cat = cat()?;
+        let long_run = LONG_RUN.as_secs();
+        cat.hear(&started("make"), Duration::ZERO);
+        update(&mut cat, time(MORNING, 0), BAR_WIDTH)?;
+        let just_before = Duration::from_millis(50);
+        let next_change = cat.until_next_change(LONG_RUN - just_before);
+        assert!(
+            next_change.is_some_and(|next_change| next_change <= just_before),
+            "the next update is no later than the nap, not {next_change:?}"
+        );
+
+        let watching = update(&mut cat, time(MORNING, long_run - 1), BAR_WIDTH)?;
+        let napping = update(&mut cat, time(MORNING, long_run), BAR_WIDTH)?;
+        assert_eq!(watching.animation, SIT_ANIMATION);
+        assert_eq!(napping.animation, SLEEP_ANIMATION);
+        assert!(matches!(cat.mode, Mode::Watching { napping: true, .. }));
+
+        cat.hear(
+            &done(0, long_run + 60),
+            time(MORNING, long_run + 60).since_start,
+        );
+        let awake = update(&mut cat, time(MORNING, long_run + 60), BAR_WIDTH)?;
+        assert_ne!(awake.animation, SLEEP_ANIMATION);
+        assert!(matches!(cat.mode, Mode::Free(_)), "{:?}", cat.mode);
+        Ok(())
+    }
+
+    #[test]
+    fn an_eating_cat_eats_then_watches_a_program_still_running() -> Result<()> {
+        let mut cat = cat()?;
+        update(&mut cat, time(BREAKFAST, 0), BAR_WIDTH)?;
+        cat.hear(&started("cargo"), Duration::from_secs(1));
+
+        update(&mut cat, time(BREAKFAST, 1), BAR_WIDTH)?;
+        assert!(matches!(cat.mode, Mode::Eating { .. }), "{:?}", cat.mode);
+
+        // The meal ends partway through what is by then a long run, so it naps at once.
+        update(&mut cat, time(BREAKFAST, MEAL_SECONDS), BAR_WIDTH)?;
+        assert!(
+            matches!(cat.mode, Mode::Watching { napping: true, .. }),
+            "{:?}",
+            cat.mode
+        );
         Ok(())
     }
 }

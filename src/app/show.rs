@@ -35,10 +35,11 @@ impl Show {
         }
     }
 
-    /// Passes on something that happened in the shell. A preview does not listen.
-    pub fn hear(&mut self, event: &ShellEvent) {
+    /// Passes on something that happened in the shell at `now`, the time since Meowsh
+    /// started. A preview does not listen.
+    pub fn hear(&mut self, event: &ShellEvent, now: Duration) {
         match self {
-            Self::Cat { cat, .. } => cat.hear(event),
+            Self::Cat { cat, .. } => cat.hear(event, now),
             Self::Preview(_) => {}
         }
     }

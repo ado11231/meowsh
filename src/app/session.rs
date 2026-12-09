@@ -153,8 +153,9 @@ impl Session {
                 Ok(layout)
             },
             |output, wiped, heard| {
+                let now = clock.elapsed();
                 for heard in heard {
-                    show.hear(&watcher.event(heard));
+                    show.hear(&watcher.event(heard), now);
                 }
                 let size = raw::read_size()?;
                 let area = BarArea::new(Layout::new(size.rows), size);
@@ -168,7 +169,6 @@ impl Session {
                     write_drawing(output, &codes)?;
                     return Ok(None);
                 };
-                let now = clock.elapsed();
                 let scene = show.scene(now, bar.width_in_picture_pixels(CANVAS.height));
                 let pictures = bar_pictures(&scene, library)?;
                 painter.paint(&pictures, area, &mut codes)?;
