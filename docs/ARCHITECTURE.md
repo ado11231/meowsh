@@ -406,6 +406,7 @@ meowsh/
 | `signal-hook` | Noticing when the window is resized. |
 | `png` | Loading frames. |
 | `base64` | Packing pictures to send. |
+| `fast_image_resize` | Shrinking pictures for terminals that draw in the cells, such as VS Code. |
 | `clap` | Reading the command line. |
 | `serde`, `serde_json`, `toml` | The state & settings files & `anim.toml`. |
 | `directories` | Finding the config & data folders. |

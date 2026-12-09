@@ -51,6 +51,9 @@
 ## 4. Worth Doing Too
 
 * [ ] #10 The cat is blurry in VS Code. VS Code is one of the two terminals v0.2 promises, so this one matters most.
+  * [x] Meowsh shrinks each picture itself, with a good filter, to the exact size VS Code shows it at. Before, VS Code shrank it with a rough one.
+  * [ ] Check it in VS Code on a Retina screen, & that kitty looks the same.
+  * The rest is in xterm.js, which VS Code uses: it draws pictures at half the screen's pixels on Retina, so the cat cannot be as sharp as in kitty. #10 stays open for that.
 * [x] #22 Stop animating when the window is not focused. The cat already hears `FocusLost` & `FocusGained`, & programs that ask still get the reports.
 * [x] #21 Hide the bar when the window is too short. Already done by `MIN_SHELL_ROWS` in `src/term/bar.rs`, now with a test for the cat coming back in VS Code.
 
