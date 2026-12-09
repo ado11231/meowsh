@@ -669,6 +669,20 @@ mod tests {
     }
 
     #[test]
+    fn pictures_in_the_cells_come_back_when_the_bar_does() -> Result<()> {
+        let mut painter = Painter::new(DrawingWay::InCells);
+        paint(&mut painter, &[picture(1, 0)], Some(AREA))?;
+        paint(&mut painter, &[picture(1, 0)], None)?;
+
+        let on = paint(&mut painter, &[picture(1, 0)], Some(AREA))?;
+        assert!(on.contains(&shown(
+            FIRST_PICTURE_ID + PICTURE_ID_SET_SIZE,
+            picture(1, 0)
+        )?));
+        Ok(())
+    }
+
+    #[test]
     fn too_many_pictures_is_an_error_that_changes_nothing() -> Result<()> {
         let mut painter = Painter::new(DrawingWay::Layered);
         paint(&mut painter, &[picture(1, 0)], Some(AREA))?;
