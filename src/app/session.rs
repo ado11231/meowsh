@@ -7,6 +7,7 @@ use super::show::Show;
 use super::{TerminationSignal, catch_panic};
 use crate::anim::CANVAS;
 use crate::art::library::Library;
+use crate::cat::shell_event::ShellEvent;
 use crate::env::{MEOWSH_TTY, TERM_PROGRAM};
 use crate::term::bar::{BarGuard, Layout};
 use crate::term::filter::OutputFilter;
@@ -135,6 +136,8 @@ impl Session {
         let mut painter = Painter::new(way);
         let clock = Instant::now();
         let mut watcher = ShellWatcher::default();
+        // Until the terminal says otherwise, someone is looking at the window.
+        let mut focused = true;
 
         let finished = forward_session(
             self.reader,
@@ -155,7 +158,13 @@ impl Session {
             |output, wiped, heard| {
                 let now = clock.elapsed();
                 for heard in heard {
-                    show.hear(&watcher.event(heard), now);
+                    let event = watcher.event(heard);
+                    focused = match event {
+                        ShellEvent::FocusLost => false,
+                        ShellEvent::FocusGained => true,
+                        _ => focused,
+                    };
+                    show.hear(&event, now);
                 }
                 let size = raw::read_size()?;
                 let area = BarArea::new(Layout::new(size.rows), size);
@@ -173,7 +182,7 @@ impl Session {
                 let pictures = bar_pictures(&scene, library)?;
                 painter.paint(&pictures, area, &mut codes)?;
                 write_drawing(output, &codes)?;
-                Ok(show.until_next_change(now))
+                Ok(next_frame_in(focused, show.until_next_change(now)))
             },
         );
         // In kitty pictures float above the text, so they would stay on screen after Meowsh
@@ -195,6 +204,13 @@ impl Session {
         let exit_code = u8::try_from(status.exit_code()).unwrap_or(FALLBACK_EXIT_CODE);
         Ok(ExitCode::from(exit_code))
     }
+}
+
+/// How long until the next frame is drawn, given how long until the show changes. In a
+/// window no one is looking at, no frames are drawn at all, so the cat costs no power. The
+/// bar is still drawn after a wipe, a resize, or anything heard, so it never goes missing.
+fn next_frame_in(focused: bool, until_next_change: Option<Duration>) -> Option<Duration> {
+    until_next_change.filter(|_| focused)
 }
 
 /// Sends the painter's codes to the terminal, if it made any.
@@ -804,6 +820,14 @@ mod tests {
         let prompt = Happening::Mark(ShellMark::Prompt { exit_status: 1 });
         assert_eq!(handed, [vec![], vec![Happening::Typed, prompt]]);
         Ok(())
+    }
+
+    #[test]
+    fn frames_stop_while_the_window_is_left_and_start_again_when_it_is_focused() {
+        let soon = Some(Duration::from_millis(100));
+        assert_eq!(next_frame_in(true, soon), soon);
+        assert_eq!(next_frame_in(false, soon), None);
+        assert_eq!(next_frame_in(true, None), None);
     }
 
     #[test]
