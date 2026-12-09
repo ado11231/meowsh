@@ -11,6 +11,7 @@
 //! * `pty`: opens the PTY and starts the shell in it, or starts the shell directly.
 //! * `raw`: the real terminal's raw mode, size, name, and signals.
 //! * `shell_mark`: the marks Meowsh's own shell prints, read back out of its output.
+//! * `shrink`: shrinks a picture to the exact size a terminal shows it at.
 
 pub mod bar;
 pub mod escape;
@@ -22,5 +23,6 @@ pub mod picture;
 pub mod pty;
 pub mod raw;
 pub mod shell_mark;
+pub mod shrink;
 #[cfg(test)]
 pub mod test_terminal;

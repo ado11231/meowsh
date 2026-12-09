@@ -11,6 +11,7 @@ use super::escape::{
 use super::picture::{
     Pixels, Placement, place_code, remove_code, remove_placement_code, send_codes, show_codes,
 };
+use super::shrink::shrink;
 use crate::env::VSCODE_TERM_PROGRAM;
 use anyhow::{Result, ensure};
 use portable_pty::PtySize;
@@ -72,6 +73,10 @@ pub struct BarArea {
     pub cell_width: u16,
     /// One cell's height in pixels.
     pub cell_height: u16,
+    /// The window's width in pixels, or 0 when the terminal does not say.
+    pub pixel_width: u16,
+    /// The window's height in pixels, or 0 when the terminal does not say.
+    pub pixel_height: u16,
 }
 
 impl BarArea {
@@ -86,7 +91,29 @@ impl BarArea {
             columns: window.cols,
             cell_width,
             cell_height,
+            pixel_width: window.pixel_width,
+            pixel_height: window.pixel_height,
         })
+    }
+
+    /// The size in pixels a terminal that draws in the cells stretches a picture placed
+    /// with `placement` to. Worked out from the whole window, because a cell can be part of
+    /// a pixel wider than `cell_width` says, such as 7.5 pixels on a Retina screen.
+    fn size_in_cells(self, placement: Placement) -> (u32, u32) {
+        let width = span(
+            placement.columns,
+            self.columns,
+            self.pixel_width,
+            self.cell_width,
+        );
+        // The bar's last row is the window's last row, so `last_row` is the window's rows.
+        let height = span(
+            placement.rows,
+            self.last_row,
+            self.pixel_height,
+            self.cell_height,
+        );
+        (width, height)
     }
 
     /// The bar's width, in the pixels of a picture `picture_height` pixels tall. Pictures
@@ -134,6 +161,18 @@ impl BarArea {
         };
         Ok((u16::try_from(column).unwrap_or(0), placement))
     }
+}
+
+/// How many pixels `cells` cells take along one side of a window `window_pixels` pixels &
+/// `window_cells` cells long, rounded to the nearest pixel. Uses `cell_size` when the
+/// terminal does not say how big the window is in pixels.
+fn span(cells: u16, window_cells: u16, window_pixels: u16, cell_size: u16) -> u32 {
+    let cells = u32::from(cells);
+    if window_pixels == 0 || window_cells == 0 {
+        return cells * u32::from(cell_size);
+    }
+    let window_cells = u32::from(window_cells);
+    (cells * u32::from(window_pixels) + window_cells / 2) / window_cells
 }
 
 /// One cell's size along one side, from the window's size in pixels & in cells.
@@ -323,7 +362,14 @@ impl Painter {
             let id = set_start + index;
             let (column, placement) = bar.place(picture.pixels, picture.x)?;
             push_move_to(&mut codes, bar, column);
-            codes.push_str(&show_codes(id, picture.pixels, placement)?);
+            // Shrunk here with a good filter, so the terminal does not shrink it with a
+            // rough one. It is also far less to send.
+            let (width, height) = bar.size_in_cells(placement);
+            let shrunk = shrink(picture.pixels, width, height)?;
+            let pixels = shrunk
+                .as_ref()
+                .map_or(picture.pixels, |shrunk| shrunk.pixels());
+            codes.push_str(&show_codes(id, pixels, placement)?);
             new_ids.push(id);
         }
         output.push_str(&codes);
@@ -380,6 +426,8 @@ mod tests {
         columns: 80,
         cell_width: 10,
         cell_height: 20,
+        pixel_width: 800,
+        pixel_height: 480,
     };
 
     fn picture(content: u64, x: u32) -> BarPicture<'static> {
@@ -502,6 +550,64 @@ mod tests {
             }
         );
         Ok(())
+    }
+
+    /// A see through picture the size of the canvas in ANIMATION.md.
+    fn canvas_sized(rgba: &[u8]) -> BarPicture<'_> {
+        BarPicture {
+            content: 1,
+            pixels: Pixels {
+                width: 309,
+                height: 215,
+                rgba,
+            },
+            x: 0,
+        }
+    }
+
+    #[test]
+    fn drawing_in_the_cells_sends_a_picture_at_the_size_the_terminal_shows_it() -> Result<()> {
+        let rgba = vec![0; 309 * 215 * 4];
+        let mut painter = Painter::new(DrawingWay::InCells);
+
+        let output = paint(&mut painter, &[canvas_sized(&rgba)], Some(AREA))?;
+
+        // 9 columns of 10 pixels by 3 rows of 20.
+        assert!(output.contains("s=90,v=60,"), "{output}");
+        Ok(())
+    }
+
+    #[test]
+    fn layered_drawing_sends_the_whole_picture() -> Result<()> {
+        let rgba = vec![0; 309 * 215 * 4];
+        let mut painter = Painter::new(DrawingWay::Layered);
+
+        let output = paint(&mut painter, &[canvas_sized(&rgba)], Some(AREA))?;
+
+        assert!(output.contains("s=309,v=215,"));
+        Ok(())
+    }
+
+    #[test]
+    fn the_size_in_the_cells_counts_parts_of_a_pixel() {
+        // 7.5 pixels a column, as on a Retina screen. 9 columns are 67.5, rounded up.
+        let area = BarArea {
+            pixel_width: 600,
+            ..AREA
+        };
+        let placement = Placement {
+            columns: 9,
+            rows: BAR_ROWS,
+            offset_x: 0,
+        };
+
+        assert_eq!(area.size_in_cells(placement), (68, 60));
+        let unknown = BarArea {
+            pixel_width: 0,
+            pixel_height: 0,
+            ..AREA
+        };
+        assert_eq!(unknown.size_in_cells(placement), (90, 60));
     }
 
     #[test]
