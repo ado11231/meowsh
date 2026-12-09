@@ -51,8 +51,8 @@
 ## 4. Worth Doing Too
 
 * [ ] #10 The cat is blurry in VS Code. VS Code is one of the two terminals v0.2 promises, so this one matters most.
-* [ ] #22 Stop animating when the window is not focused. The cat already hears `FocusLost` & `FocusGained`, & programs that ask still get the reports.
-* [ ] #21 Hide the bar when the window is too short. Small & a good first issue.
+* [x] #22 Stop animating when the window is not focused. The cat already hears `FocusLost` & `FocusGained`, & programs that ask still get the reports.
+* [x] #21 Hide the bar when the window is too short. Already done by `MIN_SHELL_ROWS` in `src/term/bar.rs`, now with a test for the cat coming back in VS Code.
 
 ## 5. Art
 
