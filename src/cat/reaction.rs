@@ -1,5 +1,5 @@
-//! Short reactions on top of a mode: look up, flinch & perk up. Each plays for a moment where the
-//! cat is, then the cat goes back to what it was doing.
+//! Short reactions on top of a mode: look up, flinch, perk up & wake. Each plays for a moment
+//! where the cat is, then the cat goes back to what it was doing.
 
 use super::player::{Player, Playing};
 use crate::anim::Animation;
@@ -14,6 +14,8 @@ pub enum Kind {
     Flinch,
     /// It perks up when a coding agent starts.
     PerkUp,
+    /// It wakes up, once, when it stops sleeping.
+    Wake,
 }
 
 /// One reaction, playing until a set time.

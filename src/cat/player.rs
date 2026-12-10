@@ -65,6 +65,12 @@ impl Player {
             .saturating_add(frame)
     }
 
+    /// How long it takes to show every frame once.
+    pub fn length(&self) -> Duration {
+        // A frame shows for at most `u32::MAX` milliseconds, so this always fits.
+        Duration::from_millis(u64::try_from(self.cycle_ms()).unwrap_or(u64::MAX))
+    }
+
     /// How long it takes to show every frame once, in milliseconds.
     fn cycle_ms(&self) -> u128 {
         (0..self.animation.frame_count)
@@ -157,6 +163,15 @@ mod tests {
         assert_eq!(playing_at(&THREE_FRAMES, 99).frame, 0);
         assert_eq!(playing_at(&THREE_FRAMES, 100).frame, 1);
         assert_eq!(playing_at(&THREE_FRAMES, 299).frame, 2);
+    }
+
+    #[test]
+    fn its_length_is_every_frame_shown_once() {
+        assert_eq!(
+            Player::start(&THREE_FRAMES_ONCE, ms(1000)).length(),
+            ms(300)
+        );
+        assert_eq!(Player::start(&MIDDLE_HELD, ms(1000)).length(), ms(700));
     }
 
     #[test]

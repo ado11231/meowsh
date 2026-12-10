@@ -55,6 +55,9 @@ const FLINCH_ANIMATION: &str = "flinch";
 /// The animation the cat perks up with. Until it is drawn, the cat sits.
 const PERK_UP_ANIMATION: &str = "perk_up";
 
+/// The animation the cat wakes up with. Until it is drawn, the cat wakes at once.
+const WAKE_ANIMATION: &str = "wake";
+
 /// The coding agents the cat perks up for, by the name of the program.
 const CODING_AGENTS: [&str; 6] = [
     "claude",
@@ -176,6 +179,8 @@ struct Animations {
     look_up: &'static Animation,
     flinch: &'static Animation,
     perk_up: &'static Animation,
+    /// `None` until it is drawn.
+    wake: Option<&'static Animation>,
 }
 
 impl Animations {
@@ -192,6 +197,7 @@ impl Animations {
             look_up: anim::find(LOOK_UP_ANIMATION).unwrap_or(sit),
             flinch: anim::find(FLINCH_ANIMATION).unwrap_or(sit),
             perk_up: anim::find(PERK_UP_ANIMATION).unwrap_or(sit),
+            wake: anim::find(WAKE_ANIMATION),
         })
     }
 }
@@ -239,8 +245,12 @@ impl Cat {
         // In a bar too narrow for that, it stays at the left end.
         let right_end = bar_width.saturating_sub(CANVAS.width).max(LEFT_END);
         let now = time.since_start;
+        let was_asleep = self.is_asleep();
         self.pick_mode(time);
         self.watch_program(now);
+        if was_asleep && !self.is_asleep() {
+            self.wake(now);
+        }
         self.end_reaction(now);
         if let Some(reaction) = self.reaction {
             self.x = self.x.clamp(LEFT_END, right_end);
@@ -308,28 +318,46 @@ impl Cat {
         }
     }
 
-    /// True unless the cat sleeps, for the day or on a long run. The one rule every
-    /// reaction goes by.
-    fn can_react(&self) -> bool {
-        !matches!(
+    /// True while the cat sleeps, for the day or on a long run. The one rule every
+    /// reaction goes by: a sleeping cat ignores them all.
+    fn is_asleep(&self) -> bool {
+        matches!(
             self.mode,
             Mode::Sleeping(_) | Mode::Watching { napping: true, .. }
         )
     }
 
-    /// Starts `kind` at `now`, or keeps it going if it is already playing.
+    /// True while the cat plays its wake up.
+    fn is_waking(&self) -> bool {
+        self.reaction
+            .is_some_and(|reaction| reaction.kind() == Kind::Wake)
+    }
+
+    /// Starts `kind` at `now`, or keeps it going if it is already playing. Waking up is
+    /// short, so it plays to its end first.
     fn react(&mut self, kind: Kind, now: Duration) {
-        if !self.can_react() {
+        if self.is_asleep() || self.is_waking() {
             return;
         }
         let (animation, lasts) = match kind {
             Kind::LookUp => (self.animations.look_up, LOOK_UP_TIME),
             Kind::Flinch => (self.animations.flinch, FLINCH_TIME),
             Kind::PerkUp => (self.animations.perk_up, PERK_UP_TIME),
+            // Only the cat waking starts it, in `wake`.
+            Kind::Wake => return,
         };
         match &mut self.reaction {
             Some(reaction) if reaction.kind() == kind => reaction.extend(now, lasts),
             _ => self.reaction = Some(Reaction::start(kind, animation, now, lasts)),
+        }
+    }
+
+    /// Plays the wake up once at `now`, where the cat is, before what it does next. Until it
+    /// is drawn, the cat wakes at once.
+    fn wake(&mut self, now: Duration) {
+        if let Some(wake) = self.animations.wake {
+            let lasts = Player::start(wake, now).length();
+            self.reaction = Some(Reaction::start(Kind::Wake, wake, now, lasts));
         }
     }
 
@@ -838,6 +866,109 @@ mod tests {
         let awake = update(&mut cat, time(MORNING, long_run + 60), BAR_WIDTH)?;
         assert_ne!(awake.animation, SLEEP_ANIMATION);
         assert!(matches!(cat.mode, Mode::Free(_)), "{:?}", cat.mode);
+        Ok(())
+    }
+
+    /// A made up wake up of 5 frames, 100 ms each, played once, so these tests do not need
+    /// the real one drawn.
+    static WAKE: anim::Animation = anim::Animation {
+        name: "test_wake",
+        frame_count: 5,
+        frame_ms: 100,
+        loops: false,
+        step: 0,
+        recolor: true,
+        frame_ms_each: None,
+    };
+
+    /// How long `WAKE` plays.
+    const WAKE_TIME: Duration = Duration::from_millis(500);
+
+    /// A cat that napped on a long run of `make`, with `wake` as its wake up, & the run's
+    /// end, a minute after the nap started.
+    fn napping_cat(wake: Option<&'static Animation>) -> Result<(Cat, Time)> {
+        let mut cat = cat()?;
+        cat.animations.wake = wake;
+        let long_run = LONG_RUN.as_secs();
+        cat.hear(&started("make"), Duration::ZERO);
+        update(&mut cat, time(MORNING, long_run), BAR_WIDTH)?;
+        anyhow::ensure!(cat.is_asleep(), "{:?}", cat.mode);
+        let end = time(MORNING, long_run + 60);
+        cat.hear(&done(0, long_run + 60), end.since_start);
+        Ok((cat, end))
+    }
+
+    #[test]
+    fn when_a_long_run_ends_the_napping_cat_plays_its_wake_up_once() -> Result<()> {
+        let (mut cat, end) = napping_cat(Some(&WAKE))?;
+        let later = |after: Duration| Time {
+            since_start: end.since_start + after,
+            ..end
+        };
+
+        let waking = update(&mut cat, end, BAR_WIDTH)?;
+        assert_eq!((waking.animation, waking.frame), (WAKE.name, 0));
+        assert_eq!(
+            cat.until_next_change(end.since_start),
+            Some(Duration::from_millis(100))
+        );
+        let last = update(
+            &mut cat,
+            later(WAKE_TIME - Duration::from_millis(1)),
+            BAR_WIDTH,
+        )?;
+        assert_eq!((last.animation, last.frame), (WAKE.name, 4));
+
+        let awake = update(&mut cat, later(WAKE_TIME), BAR_WIDTH)?;
+        assert_ne!(awake.animation, WAKE.name);
+        assert_ne!(awake.animation, SLEEP_ANIMATION);
+        assert!(cat.reaction.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn until_the_wake_up_is_drawn_the_cat_wakes_at_once() -> Result<()> {
+        let (mut cat, end) = napping_cat(None)?;
+        let awake = update(&mut cat, end, BAR_WIDTH)?;
+        assert_ne!(awake.animation, SLEEP_ANIMATION);
+        assert!(cat.reaction.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_waking_cat_finishes_waking_before_it_looks_up() -> Result<()> {
+        let (mut cat, end) = napping_cat(Some(&WAKE))?;
+        update(&mut cat, end, BAR_WIDTH)?;
+
+        cat.hear(&ShellEvent::Typed, end.since_start);
+        assert!(cat.is_waking());
+
+        let after_waking = end.since_start + WAKE_TIME;
+        update(
+            &mut cat,
+            Time {
+                since_start: after_waking,
+                ..end
+            },
+            BAR_WIDTH,
+        )?;
+        cat.hear(&ShellEvent::Typed, after_waking);
+        assert_eq!(
+            cat.reaction.map(|reaction| reaction.kind()),
+            Some(Kind::LookUp)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn when_the_nap_ends_the_cat_wakes_up_at_home() -> Result<()> {
+        let mut cat = cat()?;
+        cat.animations.wake = Some(&WAKE);
+        update(&mut cat, time(NAP_START, 0), BAR_WIDTH)?;
+        anyhow::ensure!(cat.is_asleep(), "{:?}", cat.mode);
+
+        let woke = update(&mut cat, time(NAP_START, 2 * 60 * 60), BAR_WIDTH)?;
+        assert_eq!((woke.animation, woke.x), (WAKE.name, HOME_X));
         Ok(())
     }
 
