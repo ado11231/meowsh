@@ -115,7 +115,9 @@ fn read_canvas(path: &Path) -> Result<CanvasSettings> {
     Ok(canvas)
 }
 
-/// Reads & checks the `anim.toml` & frames of every animation folder, sorted by name.
+/// Reads & checks the `anim.toml` & frames of every animation folder, sorted by name. A
+/// folder with an `anim.toml` but no frames yet is not drawn, so it is left out with a
+/// warning, & the cat uses its stand in.
 fn read_animations(folder: &Path, canvas: &CanvasSettings) -> Result<Vec<FoundAnimation>> {
     let entries =
         fs::read_dir(folder).with_context(|| format!("could not read {}", folder.display()))?;
@@ -140,6 +142,13 @@ fn read_animations(folder: &Path, canvas: &CanvasSettings) -> Result<Vec<FoundAn
         }
         let settings = read_anim(&path.join(ANIM_FILE))?;
         let frame_count = check_frames(&path, canvas)?;
+        if frame_count == 0 {
+            println!(
+                "cargo::warning={}: has no frames yet, so it is left out",
+                path.display()
+            );
+            continue;
+        }
         if let Some(times) = &settings.frame_ms_each {
             ensure!(
                 times.len() == frame_count,
@@ -158,8 +167,9 @@ fn read_animations(folder: &Path, canvas: &CanvasSettings) -> Result<Vec<FoundAn
     Ok(animations)
 }
 
-/// Checks the frames in one animation folder & returns how many there are. They must be
-/// named `00.png`, `01.png` & so on with no gaps, & each must pass [`check_frame`].
+/// Checks the frames in one animation folder & returns how many there are, 0 if it has
+/// none yet. They must be named `00.png`, `01.png` & so on with no gaps, & each must pass
+/// [`check_frame`].
 fn check_frames(folder: &Path, canvas: &CanvasSettings) -> Result<usize> {
     let entries =
         fs::read_dir(folder).with_context(|| format!("could not read {}", folder.display()))?;
@@ -177,11 +187,6 @@ fn check_frames(folder: &Path, canvas: &CanvasSettings) -> Result<usize> {
             file_names.push(file_name);
         }
     }
-    ensure!(
-        !file_names.is_empty(),
-        "{}: has no frames",
-        folder.display()
-    );
     file_names.sort();
     for (index, file_name) in file_names.iter().enumerate() {
         let expected = frame_file_name(index);

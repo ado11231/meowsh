@@ -1,0 +1,14 @@
+# Not drawn yet: render 3 frames here, 00.png to 02.png. Until then the cat sits.
+# The cat perks up for 2 seconds, so the last frame holds once the ears are up.
+
+# how long each frame shows, in milliseconds
+frame_ms = 120
+
+# true: play again from the start. false: stop on the last frame.
+loop = false
+
+# pixels the cat moves forward each frame. 0 means it stays in place.
+step = 0
+
+# true: change white to the terminal's text color.
+recolor = true
