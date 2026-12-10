@@ -158,6 +158,7 @@ recolor = true
 
 * Render the frames into the folder.
 * Run `cargo build`. If a rule is broken, the message names the file.
+* A folder with an `anim.toml` but no frames yet is left out, with a warning. The cat uses its stand in until the frames are there, such as `sit` for the reactions.
 * Play one animation in the bar on its own:
 
 ```sh
@@ -175,7 +176,7 @@ cargo run -- preview walk
 | Animation | Loops | Moves | Status |
 | --- | --- | --- | --- |
 | `sleep` | Yes | No | Drawn |
-| `wake` | No | No | To draw |
+| `wake` | No | No | To draw. `anim.toml` is ready. |
 | `sit` | Yes | No | Drawn |
 | `sit_down` | No | No | To draw |
 | `walk` | Yes | Yes | Drawn |
@@ -183,9 +184,9 @@ cargo run -- preview walk
 | `turn` | No | No | To draw |
 | `eat` | Yes | No | To draw |
 | `crouch`, `pounce`, `bat` | No | `pounce` | To draw |
-| `look_up` | No | No | To draw |
-| `flinch` | No | No | To draw |
-| `perk_up` | No | No | To draw |
+| `look_up` | No | No | To draw. `anim.toml` is ready. |
+| `flinch` | No | No | To draw. `anim.toml` is ready. |
+| `perk_up` | No | No | To draw. `anim.toml` is ready. |
 | `purr` | Yes | No | To draw |
 | `bowl` | Prop | No | To draw |
 | `ball` | Prop | Rolls | To draw |
