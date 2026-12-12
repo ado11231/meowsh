@@ -1,8 +1,8 @@
-# Not drawn yet: render 2 frames here, 00.png & 01.png. Until then the cat sits.
 # The flinch lasts 1 second. Keep it quick, so the jolt reads as a jolt.
 
 # how long each frame shows, in milliseconds
 frame_ms = 80
+frame_ms_each = [40, 40, 160, 100, 80, 80, 80]
 
 # true: play again from the start. false: stop on the last frame.
 loop = false
