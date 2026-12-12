@@ -62,8 +62,8 @@
 * Last, because the art is still being drawn. The reactions use `sit` until then.
 * [x] An `anim.toml` waits in each folder below. A folder with no frames is left out of the build with a warning, so only the PNGs are left to add.
 * [x] `wake` is wired in. It plays once whenever the cat stops sleeping: after a long run, a nap or the night. Until it is drawn, the cat wakes at once.
-* [ ] `look_up`: 2 frames.
-* [ ] `flinch`: 2 frames.
+* [x] `look_up`: 3 frames.
+* [x] `flinch`: 7 frames.
 * [ ] `perk_up`: 3 frames.
 * [ ] `wake`: 5 frames. Optional. The last frame should match `sit`.
 * [ ] Each one checked with `meowsh preview`.

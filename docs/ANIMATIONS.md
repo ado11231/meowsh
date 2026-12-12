@@ -38,8 +38,8 @@
 
 | Animation | Frames | Loops | Used For |
 | --- | --- | --- | --- |
-| `look_up` | 2 | No | When you type. |
-| `flinch` | 2 | No | When a command fails. |
+| `look_up` | 3 | No | When you type. |
+| `flinch` | 7 | No | When a command fails. |
 | `perk_up` | 3 | No | When a coding agent starts. |
 | `purr` | 8 | Yes | When you run `meowsh pet`. |
 

@@ -184,8 +184,8 @@ cargo run -- preview walk
 | `turn` | No | No | To draw |
 | `eat` | Yes | No | To draw |
 | `crouch`, `pounce`, `bat` | No | `pounce` | To draw |
-| `look_up` | No | No | To draw. `anim.toml` is ready. |
-| `flinch` | No | No | To draw. `anim.toml` is ready. |
+| `look_up` | No | No | Drawn |
+| `flinch` | No | No | Drawn |
 | `perk_up` | No | No | To draw. `anim.toml` is ready. |
 | `purr` | Yes | No | To draw |
 | `bowl` | Prop | No | To draw |
