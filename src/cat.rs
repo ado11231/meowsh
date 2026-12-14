@@ -1096,8 +1096,9 @@ mod tests {
         assert!(matches!(cat.mode, Mode::Watching { napping: true, .. }));
 
         cat.hear(&done(1, long_run), LONG_RUN);
-        update(&mut cat, time(MORNING, long_run), BAR_WIDTH)?;
         assert_eq!(cat.reaction, None);
+        let woke = update(&mut cat, time(MORNING, long_run), BAR_WIDTH)?;
+        assert_eq!((woke.animation, woke.frame), (WAKE_ANIMATION, 0));
         Ok(())
     }
 
