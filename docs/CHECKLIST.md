@@ -64,11 +64,11 @@
 * [x] `wake` is wired in. It plays once whenever the cat stops sleeping: after a long run, a nap or the night. Until it is drawn, the cat wakes at once.
 * [x] `look_up`: 3 frames.
 * [x] `flinch`: 7 frames.
-* [ ] `perk_up`: 3 frames.
-* [ ] `wake`: 5 frames. Optional. The last frame should match `sit`.
+* [x] `perk_up`: 3 frames.
+* [x] `wake`: 8 frames. The last frame matches `sit`.
 * [ ] Each one checked with `meowsh preview`.
 * [ ] Swap out the `sit` stand-ins.
-* [ ] Add them to [FRAMES.md](FRAMES.md).
+* [x] Add them to [FRAMES.md](FRAMES.md).
 
 ## 6. Release
 

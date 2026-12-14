@@ -19,3 +19,15 @@
 |  |  |  |  |  |  |  |
 | --- | --- | --- | --- | --- | --- | --- |
 | ![](../assets/animations/flinch/00.png) | ![](../assets/animations/flinch/01.png) | ![](../assets/animations/flinch/02.png) | ![](../assets/animations/flinch/03.png) | ![](../assets/animations/flinch/04.png) | ![](../assets/animations/flinch/05.png) | ![](../assets/animations/flinch/06.png) |
+
+## perk_up
+
+|  |  |  |
+| --- | --- | --- |
+| ![](../assets/animations/perk_up/00.png) | ![](../assets/animations/perk_up/01.png) | ![](../assets/animations/perk_up/02.png) |
+
+## wake
+
+|  |  |  |  |  |  |  |  |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ![](../assets/animations/wake/00.png) | ![](../assets/animations/wake/01.png) | ![](../assets/animations/wake/02.png) | ![](../assets/animations/wake/03.png) | ![](../assets/animations/wake/04.png) | ![](../assets/animations/wake/05.png) | ![](../assets/animations/wake/06.png) | ![](../assets/animations/wake/07.png) |

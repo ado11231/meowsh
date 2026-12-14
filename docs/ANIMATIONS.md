@@ -18,7 +18,7 @@
 | Animation | Frames | Loops | Used For |
 | --- | --- | --- | --- |
 | `sleep` | 7 | Yes | Naps & night. |
-| `wake` | 5 | No | Waking up. |
+| `wake` | 8 | No | Waking up. |
 | `sit` | 8 | Yes | Resting & watching, with a blink. |
 | `sit_down` | 4 | No | Standing to sitting. Played backwards to stand up. |
 | `walk` | 8 | Yes | Walking & going home. Moves along the bar. |

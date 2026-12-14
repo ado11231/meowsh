@@ -176,7 +176,7 @@ cargo run -- preview walk
 | Animation | Loops | Moves | Status |
 | --- | --- | --- | --- |
 | `sleep` | Yes | No | Drawn |
-| `wake` | No | No | To draw. `anim.toml` is ready. |
+| `wake` | No | No | Drawn |
 | `sit` | Yes | No | Drawn |
 | `sit_down` | No | No | To draw |
 | `walk` | Yes | Yes | Drawn |
@@ -186,7 +186,7 @@ cargo run -- preview walk
 | `crouch`, `pounce`, `bat` | No | `pounce` | To draw |
 | `look_up` | No | No | Drawn |
 | `flinch` | No | No | Drawn |
-| `perk_up` | No | No | To draw. `anim.toml` is ready. |
+| `perk_up` | No | No | Drawn |
 | `purr` | Yes | No | To draw |
 | `bowl` | Prop | No | To draw |
 | `ball` | Prop | Rolls | To draw |
