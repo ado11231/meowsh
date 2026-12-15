@@ -66,14 +66,14 @@
 * [x] `flinch`: 7 frames.
 * [x] `perk_up`: 3 frames.
 * [x] `wake`: 8 frames. The last frame matches `sit`.
-* [ ] Each one checked with `meowsh preview`.
+* [x] Each one checked with `meowsh preview`.
 * [ ] Swap out the `sit` stand-ins.
 * [x] Add them to [FRAMES.md](FRAMES.md).
 
 ## 6. Release
 
 * [ ] Phase 5's **Done when** is true in kitty & in the VS Code terminal, on macOS.
-* [ ] `vim`, Claude Code, tmux, ssh & Ctrl C still behave the same inside Meowsh.
+* [x] `vim`, Claude Code, tmux, ssh & Ctrl C still behave the same inside Meowsh.
 * [ ] Bump `version` in `Cargo.toml` to `0.2.0`.
 * [ ] Add `CHANGELOG.md`, with v0.1.0 & v0.2.0.
 * [ ] Record a new `docs/media/meowsh.gif` that shows a reaction.
