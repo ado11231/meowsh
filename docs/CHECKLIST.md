@@ -74,11 +74,11 @@
 
 * [x] Phase 5's **Done when** is true in kitty & in the VS Code terminal, on macOS.
 * [x] `vim`, Claude Code, tmux, ssh & Ctrl C still behave the same inside Meowsh.
-* [ ] Bump `version` in `Cargo.toml` to `0.2.0`.
-* [ ] Add `CHANGELOG.md`, with v0.1.0 & v0.2.0.
-* [ ] Record a new `docs/media/meowsh.gif` that shows a reaction.
-* [ ] Mark Phase 5 Done & update the date in the roadmap.
-* [ ] `cargo publish --dry-run` passes & the package has no Blender files.
+* [x] Bump `version` in `Cargo.toml` to `0.2.0`.
+* [x] Add `CHANGELOG.md`, with v0.1.0 & v0.2.0.
+* [x] Record a new `docs/media/meowsh.gif` that shows a reaction.
+* [x] Mark Phase 5 Done & update the date in the roadmap.
+* [x] `cargo publish --dry-run` passes & the package has no Blender files.
 * [ ] Tag `v0.2.0`, publish to crates.io & make the GitHub release.
 * [ ] `cargo install meowsh` gives 0.2.0 on a clean machine.
 * [ ] Close #11 to #15 & any of #10, #21 & #22 that went in.
