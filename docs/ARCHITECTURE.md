@@ -332,7 +332,7 @@ flowchart TD
 | --- | --- | --- |
 | Settings | `config.toml` in the config folder | Schedule times, bar height, how often each action comes up. Every value has a default. |
 | State | `state.json` in the data folder | The cat's name, quiet on or off & the time of the last treat & pet. |
-| Image hint | `image-hint-shown` in the data folder | If it exists, the hint was already shown once. |
+| Image hint | `image-hint-shown` in the data folder | If it exists, the hint was already shown once. VS Code shows its hint every time, so it does not use this file. |
 
 * The state file is written in full to a new file, then swapped in, so a crash cannot leave it half written.
 

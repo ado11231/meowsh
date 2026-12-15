@@ -87,7 +87,7 @@ fn run(
     if !image_check.supported {
         // There is no text version of the cat, so Meowsh steps aside. Keys typed during the
         // check cannot be handed to a shell that replaces this process, so they are lost.
-        show_image_hint_once();
+        show_image_hint();
         return run_shell_directly(&shell_path, login);
     }
     let colors = match (image_check.text_color, image_check.background_color) {
@@ -122,26 +122,38 @@ fn run(
 /// Shown once when the terminal said no to pictures. Each stays on one line.
 pub const IMAGE_HINT: &str = "meowsh: this terminal cannot show pictures, so the cat stays away";
 
-/// Shown instead of `IMAGE_HINT` in VS Code, where pictures are a setting.
+/// Shown instead of `IMAGE_HINT` in VS Code, where pictures are a setting. It is shown every
+/// time, because the setting is easy to miss & without it there is no cat at all.
 pub const VSCODE_IMAGE_HINT: &str =
     "meowsh: turn on terminal.integrated.enableImages in VS Code to see the cat";
 
-/// Prints the hint about pictures, unless it was shown before in any window.
-fn show_image_hint_once() {
-    let first_time = store::data_folder().and_then(|folder| image_hint::first_time(&folder));
+/// Prints the hint about pictures: every time in VS Code, elsewhere only if it was not shown
+/// before in any window.
+fn show_image_hint() {
+    let term_program = std::env::var_os(env::TERM_PROGRAM);
+    let term_program = term_program.as_deref();
+    if is_vscode(term_program) || first_time_for_hint() {
+        eprintln!("{}", image_hint_text(term_program));
+    }
+}
+
+/// True the first time it is asked in any window, using a file in the data folder.
+fn first_time_for_hint() -> bool {
     // The hint is a nicety. If its file cannot be read or made, staying silent is better than
     // showing it in every new window or keeping the shell from starting.
-    if let Ok(true) = first_time {
-        eprintln!(
-            "{}",
-            image_hint_text(std::env::var_os(env::TERM_PROGRAM).as_deref())
-        );
-    }
+    store::data_folder()
+        .and_then(|folder| image_hint::first_time(&folder))
+        .unwrap_or(false)
+}
+
+/// True for the terminal in VS Code, by the program named in `TERM_PROGRAM`.
+fn is_vscode(term_program: Option<&OsStr>) -> bool {
+    term_program == Some(OsStr::new(env::VSCODE_TERM_PROGRAM))
 }
 
 /// Picks the hint for the terminal program named in `TERM_PROGRAM`.
 fn image_hint_text(term_program: Option<&OsStr>) -> &'static str {
-    if term_program == Some(OsStr::new(env::VSCODE_TERM_PROGRAM)) {
+    if is_vscode(term_program) {
         VSCODE_IMAGE_HINT
     } else {
         IMAGE_HINT
@@ -203,6 +215,13 @@ mod tests {
         assert_eq!(image_hint_text(Some(vscode)), VSCODE_IMAGE_HINT);
         assert_eq!(image_hint_text(Some(OsStr::new("kitty"))), IMAGE_HINT);
         assert_eq!(image_hint_text(None), IMAGE_HINT);
+    }
+
+    #[test]
+    fn only_vs_code_is_vs_code() {
+        assert!(is_vscode(Some(OsStr::new(env::VSCODE_TERM_PROGRAM))));
+        assert!(!is_vscode(Some(OsStr::new("kitty"))));
+        assert!(!is_vscode(None));
     }
 
     #[test]
