@@ -46,7 +46,7 @@
 * [x] #14 Perk up for a coding agent.
   * [x] Uses the first word only. Never the full line.
   * [x] The agent names live in one named list: `claude`, `codex` & others.
-* [ ] Each reaction plays at the right moment, with `MEOWSH_CLOCK_SPEED=60` too.
+* [x] Each reaction plays at the right moment, with `MEOWSH_CLOCK_SPEED=60` too.
 
 ## 4. Worth Doing Too
 
