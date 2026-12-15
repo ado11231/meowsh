@@ -2,7 +2,7 @@
 
 * The order Meowsh gets built in.
 * A phase is complete only when its **Done when** line is true in kitty & in the VS Code terminal, on macOS.
-* Last updated December 7, 2026.
+* Last updated December 14, 2026.
 
 ## Contents
 
@@ -22,7 +22,7 @@
 | 2 | The bar, with one still picture in it | Done |
 | 3 | Animations from folders & a preview command | Done |
 | 4 | The cat's day & resting actions | Done |
-| 5 | Reactions | In Progress |
+| 5 | Reactions | Done |
 | 6 | Commands: treat, pet, quiet, come, name | Planned |
 | 7 | A public release | Planned |
 
@@ -129,6 +129,7 @@ flowchart LR
 * Flinch when a command fails, but not on Ctrl C.
 
 * **Done when:** each reaction plays at the right moment & a sleeping cat ignores them.
+* Done with `look_up`, `flinch`, `perk_up` & `wake`, in v0.2.0. The cat stops moving while the window is in the background, & the VS Code picture is sharper.
 
 ### Phase 6: Commands
 
