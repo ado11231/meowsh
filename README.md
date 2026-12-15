@@ -1,19 +1,27 @@
 <h1 align="center">meowsh</h1>
 
 <p align="center">
-  <a href="https://crates.io/crates/meowsh"><img src="https://img.shields.io/crates/v/meowsh.svg" alt="crates.io"></a>
+  <a href="https://crates.io/crates/meowsh"><img src="https://img.shields.io/crates/v/meowsh.svg" alt="crates.io version"></a>
+  <a href="https://github.com/ado11231/meowsh/actions/workflows/ci.yml"><img src="https://github.com/ado11231/meowsh/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/crates/msrv/meowsh.svg" alt="Rust version">
+  <a href="#license"><img src="https://img.shields.io/crates/l/meowsh.svg" alt="License"></a>
 </p>
 
 <p align="center">
-  a small cat that lives at the bottom of your terminal. it wanders, naps and keeps its own day while you work, and it notices you: it looks up when you type, flinches when a command fails and perks up when a coding agent starts. it wraps bash or zsh and never gets in the way of your shell.
+  <img src="https://img.shields.io/badge/platform-macOS-lightgrey.svg" alt="Platform: macOS">
+  <img src="https://img.shields.io/badge/shell-bash%20%7C%20zsh-lightgrey.svg" alt="Shells: bash or zsh">
+  <img src="https://img.shields.io/badge/terminal-kitty%20%7C%20VS%20Code-lightgrey.svg" alt="Terminals: kitty or VS Code">
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ado11231/meowsh/main/docs/media/meowsh.gif" width="775" alt="A terminal running ls, a failing cat command & claude --version, while a white cat in the bottom left corner looks up, flinches & perks up">
+  a pet cat that lives in your terminal. wanders, naps and keeps its own day while you work, and notices you. looks up when you type, flinches when a command fails and perks up when a process starts. it wraps bash or zsh and never gets in the way of your shell. i love cats :)
 </p>
 
-## What The Cat Does
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ado11231/meowsh/main/docs/media/meowsh.gif" width="791" alt="A colorful terminal running eza, bat, a failing cat command & claude --version, while a small white cat in the bar at the bottom wakes from a nap, looks up, flinches & perks up">
+</p>
+
+## Features
 
 * **Its own day.** By your clock, it goes home for breakfast & dinner, naps after lunch & sleeps at night.
 * **At rest.** It sits, blinks & wanders along its bar at the bottom of the window.
@@ -50,12 +58,6 @@ cargo uninstall meowsh
 
 * Meowsh reads only what it needs: the first word of each command, whether it failed & how long it ran.
 * None of it is saved. There is no network & no account, so nothing leaves your machine.
-
-## Learn More
-
-* The [wiki](https://github.com/ado11231/meowsh/wiki) has a guide, the cat's day & answers to common questions.
-* [DESIGN.md](docs/DESIGN.md) says how the cat behaves. [ROADMAP.md](docs/ROADMAP.md) says what comes next.
-* Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md) & the [good first issues](https://github.com/ado11231/meowsh/labels/good%20first%20issue).
 
 ## License
 
