@@ -218,6 +218,7 @@ meowsh install
 | Terminals that cannot show images, such as the macOS Terminal app | Not supported. |
 
 * The first time a terminal says no, Meowsh prints one line that says why. After that it stays silent.
+* VS Code is the exception: there pictures are a setting, so the line that names it shows every time.
 
 ## tmux & ssh
 
