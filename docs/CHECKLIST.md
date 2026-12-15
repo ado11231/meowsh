@@ -86,6 +86,6 @@
 ## Not in v0.2
 
 * #16 Test on Linux. Needed for v1.0.
-* #17 Ghostty & WezTerm, #18 fish.
+* #17 Ghostty & WezTerm, #18 fish, #30 Warp.
 * #19 `meowsh doctor`, #20 shell completions, #23 live art preview.
 * Phase 6 commands, `eat` & the bowl. Those are v0.3.
