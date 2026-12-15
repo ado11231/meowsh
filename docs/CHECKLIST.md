@@ -79,7 +79,7 @@
 * [x] Record a new `docs/media/meowsh.gif` that shows a reaction.
 * [x] Mark Phase 5 Done & update the date in the roadmap.
 * [x] `cargo publish --dry-run` passes & the package has no Blender files.
-* [ ] Tag `v0.2.0`, publish to crates.io & make the GitHub release.
+* [x] Tag `v0.2.0`, publish to crates.io & make the GitHub release.
 * [ ] `cargo install meowsh` gives 0.2.0 on a clean machine.
 * [x] Close #11 to #15 & any of #10, #21 & #22 that went in. #10 stays open for the xterm.js part.
 
