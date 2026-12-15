@@ -81,7 +81,7 @@
 * [x] `cargo publish --dry-run` passes & the package has no Blender files.
 * [ ] Tag `v0.2.0`, publish to crates.io & make the GitHub release.
 * [ ] `cargo install meowsh` gives 0.2.0 on a clean machine.
-* [ ] Close #11 to #15 & any of #10, #21 & #22 that went in.
+* [x] Close #11 to #15 & any of #10, #21 & #22 that went in. #10 stays open for the xterm.js part.
 
 ## Not in v0.2
 
