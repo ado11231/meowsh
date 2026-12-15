@@ -67,7 +67,7 @@
 * [x] `perk_up`: 3 frames.
 * [x] `wake`: 8 frames. The last frame matches `sit`.
 * [x] Each one checked with `meowsh preview`.
-* [ ] Swap out the `sit` stand-ins.
+* [x] Swap out the `sit` stand-ins. The reactions & `wake` are now required, like `sleep`.
 * [x] Add them to [FRAMES.md](FRAMES.md).
 
 ## 6. Release

@@ -158,7 +158,7 @@ recolor = true
 
 * Render the frames into the folder.
 * Run `cargo build`. If a rule is broken, the message names the file.
-* A folder with an `anim.toml` but no frames yet is left out, with a warning. The cat uses its stand in until the frames are there, such as `sit` for the reactions.
+* A folder with an `anim.toml` but no frames yet is left out, with a warning. The cat uses its stand in until the frames are there, such as `sit` for `eat`. `sit`, `walk`, `sleep` & the four reactions have no stand in: without them the tests fail & Meowsh runs the shell with no cat.
 * Play one animation in the bar on its own:
 
 ```sh
