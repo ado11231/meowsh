@@ -1,7 +1,9 @@
 if [[ $- == *i* && -t 0 && -t 1 && -z ${SSH_CONNECTION-} ]] &&
    [[ -z ${TMUX-} || -z ${MEOWSH_TTY-} ]] &&
    [[ ${MEOWSH_TTY-} != "$(/usr/bin/tty 2>/dev/null)" ]]; then
-    if shopt -q login_shell; then
+    if [[ ${TERM_PROGRAM-} == WarpTerminal ]]; then
+        printf '%s\n' 'meowsh: the cat stays out of Warp so the shell can start' >&2
+    elif shopt -q login_shell; then
         exec @MEOWSH_EXECUTABLE@ start --shell "$BASH" --login
     else
         exec @MEOWSH_EXECUTABLE@ start --shell "$BASH"

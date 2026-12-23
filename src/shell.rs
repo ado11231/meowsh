@@ -114,6 +114,10 @@ mod tests {
 
     /// Runs the startup script in a real terminal and returns what it printed.
     fn evaluate(shell: Shell, case: Case) -> Result<String> {
+        evaluate_in(shell, case, "kitty")
+    }
+
+    fn evaluate_in(shell: Shell, case: Case, terminal: &str) -> Result<String> {
         let pty = native_pty_system().openpty(PtySize::default())?;
         let reader = pty.master.try_clone_reader()?;
         let mut command = CommandBuilder::new(shell_path(shell));
@@ -133,6 +137,7 @@ mod tests {
         } else {
             case.mark
         };
+        command.env(env::TERM_PROGRAM, terminal);
         command.env(MEOWSH_TTY, mark);
         command.env("PATH", "/bin:/usr/bin");
         command.env(env::SHELL, "/deliberately/wrong");
@@ -158,6 +163,27 @@ mod tests {
             .context("shell init timed out")??;
         anyhow::ensure!(child.child.wait()?.success(), "shell should succeed");
         Ok(String::from_utf8(bytes)?.trim().to_owned())
+    }
+
+    #[test]
+    fn warp_keeps_its_own_shell() -> Result<()> {
+        let _pty_turn = one_pty_test_at_a_time();
+        for shell in SHELLS {
+            for login in [false, true] {
+                let case = Case {
+                    login,
+                    mark: "",
+                    ssh: false,
+                    tmux: false,
+                };
+                let output = evaluate_in(shell, case, "WarpTerminal")?;
+                assert!(
+                    output.contains("stays out of Warp") && output.ends_with(SKIPPED),
+                    "{output}"
+                );
+            }
+        }
+        Ok(())
     }
 
     #[test]
