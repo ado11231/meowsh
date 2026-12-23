@@ -37,6 +37,7 @@
 * bash or zsh.
 * macOS.
 * Rust 1.89 or newer.
+* In Warp, Meowsh stays out of the way so the shell starts & the input box stays put. There is no cat there.
 
 ## Install
 
@@ -45,7 +46,8 @@ cargo install meowsh
 meowsh install
 ```
 
-* `meowsh install` adds one line to your `.bashrc` or `.zshrc`. Open a new terminal & the cat is there.
+* `meowsh install` adds one line to your `.zshrc` for zsh. For bash it adds a line to `.bashrc` & your login file (`.bash_profile`, `.bash_login` or `.profile`).
+* Open a new terminal & the cat is there.
 
 ## Remove
 
