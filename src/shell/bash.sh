@@ -12,18 +12,19 @@ fi
 
 # Inside Meowsh's own shell, mark each command as it starts with its first word only, and
 # each prompt with the last command's exit status, so the cat can react to them. An empty
-# line adds nothing to the history, so it does not count as a command.
+# line does not run the trap. A repeated command does, even with history off.
 if [[ $- == *i* && ${MEOWSH_TTY-} == "$(/usr/bin/tty 2>/dev/null)" ]]; then
+    _meowsh_ran=
+    _meowsh_last=
     _meowsh_mark() {
-        local meowsh_status=$? meowsh_latest
-        meowsh_latest=$(HISTTIMEFORMAT= history 1)
-        # The first prompt only notes the history, which is loaded after this file runs.
-        if [[ -n ${_meowsh_started-} && $meowsh_latest != "$_meowsh_last" ]]; then
+        local meowsh_status=$?
+        # When another trap owns DEBUG we can only check the history number.
+        if [[ -n $_meowsh_ran || ( -n $_meowsh_last && $HISTCMD != "$_meowsh_last" ) ]]; then
             printf '\033]@MEOWSH_PROMPT_MARK@;%s\007' "$meowsh_status"
         fi
-        _meowsh_started=1
-        _meowsh_last=$meowsh_latest
-        return $meowsh_status
+        _meowsh_ran=
+        _meowsh_last=$HISTCMD
+        return "$meowsh_status"
     }
     # bash 3.2, the one macOS ships, has no hook for a starting command, so a DEBUG trap
     # stands in. It runs before every command, so it only marks the first one after the
@@ -34,6 +35,7 @@ if [[ $- == *i* && ${MEOWSH_TTY-} == "$(/usr/bin/tty 2>/dev/null)" ]]; then
             _meowsh_ready=
         elif [[ -n $_meowsh_ready ]]; then
             _meowsh_ready=
+            _meowsh_ran=1
             local meowsh_word=${BASH_COMMAND%%[[:space:]]*}
             printf '\033]@MEOWSH_COMMAND_MARK@;%s\007' "${meowsh_word//[[:cntrl:]]/}"
         fi

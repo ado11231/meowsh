@@ -398,6 +398,36 @@ mod tests {
     }
 
     #[test]
+    fn bash_marks_commands_even_when_history_skips_them() -> Result<()> {
+        let _pty_turn = one_pty_test_at_a_time();
+        let marks = shell_marks(
+            Shell::Bash,
+            &[
+                "HISTCONTROL=ignoredups",
+                "false",
+                "false",
+                "set +o history",
+                "false",
+                "",
+            ],
+        )?;
+        let mut expected = Vec::new();
+        for (word, status) in [
+            ("HISTCONTROL=ignoredups", 0),
+            ("false", 1),
+            ("false", 1),
+            ("set", 0),
+            ("false", 1),
+        ] {
+            expected.push(format!("{COMMAND_MARK};{word}"));
+            expected.push(format!("{PROMPT_MARK};{status}"));
+        }
+        expected.push(format!("{COMMAND_MARK};exit"));
+        assert_eq!(marks, expected);
+        Ok(())
+    }
+
+    #[test]
     fn an_outer_shell_has_no_prompt_mark() -> Result<()> {
         for shell in SHELLS {
             let script = init_script(shell, FAKE_EXECUTABLE);
