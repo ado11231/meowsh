@@ -152,6 +152,7 @@ pub fn start_resize_thread(mut signals: Signals, events: SyncSender<Event>) -> R
 /// Passes keys straight to the shell and reports when that ends.
 pub fn start_input_thread(
     writer: impl Write + Send + 'static,
+    early_input: Vec<u8>,
     events: SyncSender<Event>,
     program_wants_focus: Arc<AtomicBool>,
 ) -> Result<JoinHandle<()>> {
@@ -165,7 +166,10 @@ pub fn start_input_thread(
                 kept: Vec::new(),
             };
             let result = catch_panic("keyboard input thread panicked", || {
-                forward_input(std::io::stdin().lock(), typing)
+                forward_input(
+                    early_input.as_slice().chain(std::io::stdin().lock()),
+                    typing,
+                )
             });
             // A closed queue means the session has already ended.
             let _ = events.send(Event::InputFinished(result));

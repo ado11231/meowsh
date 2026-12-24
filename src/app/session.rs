@@ -61,6 +61,7 @@ pub struct Session {
     master: Box<dyn MasterPty + Send>,
     reader: Box<dyn Read + Send>,
     writer: Box<dyn Write + Send>,
+    early_input: Vec<u8>,
     signals: Signals,
     // Dropped before raw mode ends, so the bar is given back in the same mode it was kept.
     bar: BarGuard,
@@ -105,6 +106,7 @@ impl Session {
             master: pty.master,
             reader,
             writer,
+            early_input: Vec::new(),
             signals,
             bar,
             _focus_reports: focus_reports,
@@ -112,15 +114,10 @@ impl Session {
         })
     }
 
-    /// Sends keys typed before the session started to the shell, ahead of any new keys.
-    pub fn pass_on_early_input(&mut self, early_input: &[u8]) -> Result<()> {
-        if early_input.is_empty() {
-            return Ok(());
-        }
-        self.writer
-            .write_all(early_input)
-            .and_then(|()| self.writer.flush())
-            .context("could not pass early keys to the shell")
+    /// Let the input thread send these first. A long paste can fill the PTY before
+    /// the shell has finished printing its prompt, so output must run alongside it.
+    pub fn queue_early_input(&mut self, keys: Vec<u8>) {
+        self.early_input = keys;
     }
 
     /// Runs the session until the shell exits, playing `show` in the bar, and returns the
@@ -142,6 +139,7 @@ impl Session {
         let finished = forward_session(
             self.reader,
             self.writer,
+            self.early_input,
             sender,
             receiver,
             std::io::stdout(),
@@ -230,6 +228,7 @@ fn write_drawing(output: &mut impl Write, codes: &str) -> Result<()> {
 fn forward_session<W: Write>(
     reader: impl Read + Send + 'static,
     writer: impl Write + Send + 'static,
+    early_input: Vec<u8>,
     sender: SyncSender<Event>,
     receiver: Receiver<Event>,
     output: W,
@@ -239,7 +238,8 @@ fn forward_session<W: Write>(
 ) -> Result<()> {
     // The input thread may stay blocked on stdin, so it is not joined.
     let program_wants_focus = filter.shared_program_wants_focus();
-    let _input_thread = start_input_thread(writer, sender.clone(), program_wants_focus)?;
+    let _input_thread =
+        start_input_thread(writer, early_input, sender.clone(), program_wants_focus)?;
     let output_thread = start_output_thread(reader, sender)?;
     // Owning the receiver here closes the queue before the resize cleanup, on any error.
     forward_events(receiver, output, filter, resize, draw)?;

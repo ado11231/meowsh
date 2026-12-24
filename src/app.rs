@@ -115,7 +115,7 @@ fn run(
         Ok(session) => session,
         Err(error) => return fall_back(&error, &shell_path, login),
     };
-    session.pass_on_early_input(&image_check.early_input)?;
+    session.queue_early_input(image_check.early_input);
     session.run(&library, show)
 }
 
