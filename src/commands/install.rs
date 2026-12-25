@@ -18,6 +18,38 @@ const BASH_PROFILES: [&str; 3] = [".bash_profile", ".bash_login", ".profile"];
 
 /// Adds the startup line when `install` is true, and removes it otherwise.
 pub fn run(install: bool) -> Result<()> {
+    let (paths, line) = settings(install)?;
+
+    for path in paths {
+        if edit_startup(&path, &line, install)
+            .with_context(|| format!("could not update {}", path.display()))?
+        {
+            println!("meowsh: updated {}", path.display());
+        }
+    }
+    if install {
+        println!("meowsh: installed; open a new terminal");
+    } else {
+        println!("meowsh: uninstalled; existing sessions stay active");
+    }
+    Ok(())
+}
+
+/// Checks the same files install would edit, without touching them.
+pub(super) fn installed() -> Result<bool> {
+    let (paths, line) = settings(true)?;
+    for path in paths {
+        match fs::read_to_string(path) {
+            Ok(contents) if contents.lines().any(|existing| existing == line) => {}
+            Ok(_) => return Ok(false),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(true)
+}
+
+fn settings(install: bool) -> Result<(Vec<PathBuf>, String)> {
     let shell = env::shell()?;
     let shell = Path::new(&shell).file_name().and_then(|name| name.to_str());
     let home = PathBuf::from(env::home()?);
@@ -37,19 +69,7 @@ pub fn run(install: bool) -> Result<()> {
         _ => bail!("install and uninstall support bash and zsh only"),
     };
     let line = startup_line(name, guard);
-    for path in paths {
-        if edit_startup(&path, &line, install)
-            .with_context(|| format!("could not update {}", path.display()))?
-        {
-            println!("meowsh: updated {}", path.display());
-        }
-    }
-    if install {
-        println!("meowsh: installed; open a new terminal");
-    } else {
-        println!("meowsh: uninstalled; existing sessions stay active");
-    }
-    Ok(())
+    Ok((paths, line))
 }
 
 /// The line that starts Meowsh, which does nothing when meowsh is not on the PATH.

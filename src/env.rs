@@ -40,3 +40,6 @@ pub fn shell() -> Result<OsString> {
 pub fn home() -> Result<OsString> {
     std::env::var_os(HOME).context("HOME is not set")
 }
+
+/// The terminal type set by kitty.
+pub const TERM: &str = "TERM";

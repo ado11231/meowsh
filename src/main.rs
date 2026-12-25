@@ -3,7 +3,7 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use meowsh::app::{self, TerminationSignal, catch_panic};
-use meowsh::commands::{init, install};
+use meowsh::commands::{doctor, init, install};
 use meowsh::shell::Shell;
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -17,6 +17,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Checks the terminal, pictures, shell & startup files.
+    Doctor,
     /// Adds the startup line to your shell settings.
     Install,
     /// Removes the startup line from your shell settings.
@@ -67,6 +69,7 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
+        Command::Doctor => doctor::run(),
         Command::Install => install::run(true)?,
         Command::Uninstall => install::run(false)?,
         Command::Start { login, shell } => return app::start(shell, login),
