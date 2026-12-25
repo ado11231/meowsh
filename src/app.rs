@@ -85,10 +85,16 @@ fn run(
         Err(error) => return fall_back(&error, &shell_path, login),
     };
     if !image_check.supported {
-        // There is no text version of the cat, so Meowsh steps aside. Keys typed during the
-        // check cannot be handed to a shell that replaces this process, so they are lost.
         show_image_hint();
-        return run_shell_directly(&shell_path, login);
+        if image_check.early_input.is_empty() {
+            return run_shell_directly(&shell_path, login);
+        }
+        let mut session = match Session::plain(build_shell_command(&shell_path, login)) {
+            Ok(session) => session,
+            Err(error) => return fall_back(&error, &shell_path, login),
+        };
+        session.queue_early_input(image_check.early_input);
+        return session.forward(None);
     }
     let colors = match (image_check.text_color, image_check.background_color) {
         (Some(text), Some(background)) => Some(Colors { text, background }),

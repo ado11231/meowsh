@@ -77,7 +77,7 @@ fn read_until(output: &Receiver<Vec<u8>>, expected: &[u8]) -> Result<Vec<u8>> {
 
 /// Runs Meowsh in a test terminal that never answers the picture check, waits for the
 /// shell's prompt, ends the shell & returns what was shown before the prompt.
-fn run_in_silent_terminal(home: &Path) -> Result<Vec<u8>> {
+fn run_in_silent_terminal(home: &Path, type_early: bool) -> Result<Vec<u8>> {
     let pty = native_pty_system().openpty(PtySize::default())?;
     let mut reader = pty.master.try_clone_reader()?;
     let mut writer = pty.master.take_writer()?;
@@ -110,7 +110,22 @@ fn run_in_silent_terminal(home: &Path) -> Result<Vec<u8>> {
         }
     });
 
-    let shown = read_until(&output, PROMPT)?;
+    let mut shown = read_until(&output, meowsh::term::image_check::check_codes().as_bytes())?;
+    if type_early {
+        writer.write_all(b"echo EARLY_")?;
+        writer.flush()?;
+    }
+    shown.extend(read_until(&output, PROMPT)?);
+    if type_early {
+        writeln!(writer, "LATE")?;
+        writer.flush()?;
+        let reply = read_until(&output, PROMPT)?;
+        assert!(
+            contains(&reply, b"EARLY_LATE"),
+            "{}",
+            String::from_utf8_lossy(&reply)
+        );
+    }
     writeln!(writer, "exit 0")?;
     writer.flush()?;
     let status = child.wait()?;
@@ -126,12 +141,19 @@ fn run_in_silent_terminal(home: &Path) -> Result<Vec<u8>> {
 fn the_picture_hint_is_shown_only_in_the_first_window() -> Result {
     let home = TestHome::new()?;
 
-    let first = run_in_silent_terminal(&home.0)?;
-    let second = run_in_silent_terminal(&home.0)?;
+    let first = run_in_silent_terminal(&home.0, false)?;
+    let second = run_in_silent_terminal(&home.0, false)?;
 
     assert!(contains(&first, IMAGE_HINT.as_bytes()));
     assert!(!contains(&second, IMAGE_HINT.as_bytes()));
     // The data folder is in a different place on each system, but always under the home.
     assert!(holds_file(&home.0, IMAGE_HINT_FILE)?);
+    Ok(())
+}
+
+#[test]
+fn keys_from_the_picture_check_reach_the_shell_before_later_keys() -> Result {
+    let home = TestHome::new()?;
+    run_in_silent_terminal(&home.0, true)?;
     Ok(())
 }

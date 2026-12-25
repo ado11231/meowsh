@@ -71,11 +71,20 @@ pub struct Session {
 
 impl Session {
     /// Keeps the bar rows, then starts the shell in a new PTY the size of the rows above.
-    pub fn start(mut command: CommandBuilder) -> Result<Self> {
+    pub fn start(command: CommandBuilder) -> Result<Self> {
+        Self::open(command, true)
+    }
+
+    /// A direct exec cannot take keys we already read. Keep a full size PTY in that case.
+    pub(super) fn plain(command: CommandBuilder) -> Result<Self> {
+        Self::open(command, false)
+    }
+
+    fn open(mut command: CommandBuilder, pictures: bool) -> Result<Self> {
         // Watch signals before raw mode, so a shutdown signal also takes the cleanup path.
         let signals = raw::watch_signals()?;
         let size = raw::read_size()?;
-        let layout = Layout::new(size.rows);
+        let layout = session_layout(size.rows, pictures);
         let pty = open_pty(layout.shell_size(size))?;
         let tty_name = pty
             .master
@@ -122,7 +131,12 @@ impl Session {
 
     /// Runs the session until the shell exits, playing `show` in the bar, and returns the
     /// shell's exit code. The show's time starts now.
-    pub fn run(mut self, library: &Library, mut show: Show) -> Result<ExitCode> {
+    pub fn run(self, library: &Library, show: Show) -> Result<ExitCode> {
+        self.forward(Some((library, show)))
+    }
+
+    pub(super) fn forward(mut self, mut display: Option<(&Library, Show)>) -> Result<ExitCode> {
+        let pictures = display.is_some();
         let (sender, receiver) = sync_channel(EVENT_QUEUE_SIZE);
         // Each thread needs its own sender. Cloning a sender does not copy any events.
         let mut resize_guard = start_resize_thread(self.signals, sender.clone())?;
@@ -146,7 +160,7 @@ impl Session {
             filter,
             |output| {
                 let size = raw::read_size()?;
-                let layout = Layout::new(size.rows);
+                let layout = session_layout(size.rows, pictures);
                 // Share the rows before the shell hears of the new size, so its redraw
                 // lands above the bar.
                 bar.resize(layout, output)?;
@@ -154,6 +168,9 @@ impl Session {
                 Ok(layout)
             },
             |output, wiped, heard| {
+                let Some((library, show)) = display.as_mut() else {
+                    return Ok(None);
+                };
                 let now = clock.elapsed();
                 for heard in heard {
                     let event = watcher.event(heard);
@@ -201,6 +218,17 @@ impl Session {
 
         let exit_code = u8::try_from(status.exit_code()).unwrap_or(FALLBACK_EXIT_CODE);
         Ok(ExitCode::from(exit_code))
+    }
+}
+
+fn session_layout(rows: u16, pictures: bool) -> Layout {
+    if pictures {
+        Layout::new(rows)
+    } else {
+        Layout {
+            rows,
+            shell_rows: rows,
+        }
     }
 }
 
