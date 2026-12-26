@@ -49,6 +49,26 @@ meowsh install
 * `meowsh install` adds one line to your `.zshrc` for zsh. For bash it adds a line to `.bashrc` & your login file (`.bash_profile`, `.bash_login` or `.profile`).
 * Open a new terminal & the cat is there.
 
+## Check the setup
+
+* Run `meowsh doctor` to check the terminal, pictures, shell & startup files.
+
+## Tab completion
+
+* Add this to `.bashrc` for bash.
+
+```bash
+if command -v meowsh >/dev/null 2>&1; then eval "$(meowsh completions bash)"; fi
+```
+
+* For zsh, add this to `.zshrc` after `compinit`. If you do not use it yet, run `autoload -Uz compinit && compinit` first.
+
+```zsh
+if command -v meowsh >/dev/null 2>&1; then eval "$(meowsh completions zsh)"; fi
+```
+
+* Open a new window, type `meowsh ` & press Tab.
+
 ## Remove
 
 ```sh
