@@ -1,7 +1,7 @@
 //! The `meowsh` command: reads the command line and runs the matching command.
 
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use meowsh::app::{self, TerminationSignal, catch_panic};
 use meowsh::commands::{doctor, init, install};
 use meowsh::shell::Shell;
@@ -19,6 +19,8 @@ struct Cli {
 enum Command {
     /// Checks the terminal, pictures, shell & startup files.
     Doctor,
+    /// Prints tab completion for bash or zsh.
+    Completions { shell: Shell },
     /// Adds the startup line to your shell settings.
     Install,
     /// Removes the startup line from your shell settings.
@@ -69,6 +71,22 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
+        Command::Completions { shell } => {
+            let generator = match shell {
+                Shell::Bash => clap_complete::Shell::Bash,
+                Shell::Zsh => clap_complete::Shell::Zsh,
+            };
+            // The generators also list hidden helpers. Only pass the public commands.
+            let cli = Cli::command();
+            let mut command = clap::Command::new("meowsh")
+                .version(env!("CARGO_PKG_VERSION"))
+                .subcommands(
+                    cli.get_subcommands()
+                        .filter(|command| !command.is_hide_set())
+                        .cloned(),
+                );
+            clap_complete::generate(generator, &mut command, "meowsh", &mut std::io::stdout());
+        }
         Command::Doctor => doctor::run(),
         Command::Install => install::run(true)?,
         Command::Uninstall => install::run(false)?,
