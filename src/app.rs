@@ -12,6 +12,7 @@ mod clock;
 mod events;
 mod pictures;
 mod session;
+mod shared;
 mod shell_events;
 mod show;
 

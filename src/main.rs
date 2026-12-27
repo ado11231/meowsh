@@ -19,6 +19,10 @@ struct Cli {
 enum Command {
     /// Checks the terminal, pictures, shell & startup files.
     Doctor,
+    /// Puts the cat to sleep in all windows.
+    Quiet,
+    /// Ends quiet & wakes the cat.
+    Come,
     /// Prints tab completion for bash or zsh.
     Completions { shell: Shell },
     /// Adds the startup line to your shell settings.
@@ -86,6 +90,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         .cloned(),
                 );
             clap_complete::generate(generator, &mut command, "meowsh", &mut std::io::stdout());
+        }
+        Command::Quiet | Command::Come => {
+            let quiet = matches!(cli.command, Command::Quiet);
+            meowsh::store::state::update(&meowsh::store::data_folder()?, |state| {
+                state.quiet = quiet
+            })?;
         }
         Command::Doctor => doctor::run(),
         Command::Install => install::run(true)?,

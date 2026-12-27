@@ -206,6 +206,7 @@ impl Animations {
 pub struct Cat {
     animations: Animations,
     schedule: Schedule,
+    quiet: bool,
     mode: Mode,
     /// Where the cat is, kept up to date while it moves.
     x: u32,
@@ -227,6 +228,7 @@ impl Cat {
         Ok(Self {
             animations,
             schedule,
+            quiet: false,
             mode: free_time(animations, Duration::ZERO),
             x: HOME_X,
             facing: Facing::Right,
@@ -237,12 +239,27 @@ impl Cat {
         })
     }
 
+    /// Quiet holds one sleeping frame until the cat is called back.
+    pub fn set_quiet(&mut self, quiet: bool, now: Duration) {
+        if self.quiet && !quiet {
+            self.wake(now);
+        }
+        if quiet {
+            self.reaction = None;
+        }
+        self.quiet = quiet;
+    }
+
     /// Moves the cat on to `time`, in a bar `bar_width` art pixels wide, & says what should
     /// be in the bar.
     pub fn update(&mut self, time: Time, bar_width: u32) -> Scene {
         // The furthest right the cat's left edge can be, with the whole cat in the bar.
         // In a bar too narrow for that, it stays at the left end.
         let right_end = bar_width.saturating_sub(CANVAS.width).max(LEFT_END);
+        if self.quiet {
+            self.x = self.x.clamp(LEFT_END, right_end);
+            return self.scene(self.animations.sleep, 0);
+        }
         let now = time.since_start;
         let was_asleep = self.is_asleep();
         self.pick_mode(time);
@@ -335,7 +352,7 @@ impl Cat {
     /// Starts `kind` at `now`, or keeps it going if it is already playing. Waking up is
     /// short, so it plays to its end first.
     fn react(&mut self, kind: Kind, now: Duration) {
-        if self.is_asleep() || self.is_waking() {
+        if self.quiet || self.is_asleep() || self.is_waking() {
             return;
         }
         let (animation, lasts) = match kind {
@@ -376,6 +393,9 @@ impl Cat {
     /// until something happens. A new part of the day is noticed at the next frame, which
     /// is soon, because every animation the cat plays loops.
     pub fn until_next_change(&self, since_start: Duration) -> Option<Duration> {
+        if self.quiet {
+            return None;
+        }
         if let Some(reaction) = self.reaction {
             return Some(reaction.until_next_change(since_start));
         }

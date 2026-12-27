@@ -149,6 +149,12 @@ impl Session {
         let mut watcher = ShellWatcher::default();
         // Until the terminal says otherwise, someone is looking at the window.
         let mut focused = true;
+        let mut shared = match &display {
+            Some((_, Show::Cat { .. })) => crate::store::data_folder()
+                .ok()
+                .map(super::shared::Shared::new),
+            _ => None,
+        };
 
         let finished = forward_session(
             self.reader,
@@ -193,11 +199,19 @@ impl Session {
                     write_drawing(output, &codes)?;
                     return Ok(None);
                 };
+                if let Some(shared) = &mut shared {
+                    shared.check(show, now);
+                }
                 let scene = show.scene(now, bar.width_in_picture_pixels(CANVAS.height));
                 let pictures = bar_pictures(&scene, library)?;
                 painter.paint(&pictures, area, &mut codes)?;
                 write_drawing(output, &codes)?;
-                Ok(next_frame_in(focused, show.until_next_change(now)))
+                let frame = show.until_next_change(now);
+                let wait = shared
+                    .as_ref()
+                    .map(|shared| shared.delay(now, frame))
+                    .or(frame);
+                Ok(next_frame_in(focused, wait))
             },
         );
         // In kitty pictures float above the text, so they would stay on screen after Meowsh
