@@ -3,6 +3,7 @@
 //! * `image_hint`: remembers that the hint about pictures was shown.
 
 pub mod image_hint;
+pub mod state;
 
 use anyhow::{Context, Result};
 use directories::ProjectDirs;
