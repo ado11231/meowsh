@@ -25,6 +25,8 @@ enum Command {
     Treat,
     /// Pets the cat.
     Pet,
+    /// Gives the cat a name to use in new windows.
+    Name { name: String },
     /// Ends quiet & wakes the cat.
     Come,
     /// Prints tab completion for bash or zsh.
@@ -111,6 +113,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 state.quiet = quiet
             })?;
         }
+        Command::Name { name } => meowsh::commands::name::run(name)?,
         Command::Doctor => doctor::run(),
         Command::Install => install::run(true)?,
         Command::Uninstall => install::run(false)?,
