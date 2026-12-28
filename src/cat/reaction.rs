@@ -16,6 +16,10 @@ pub enum Kind {
     PerkUp,
     /// It wakes up, once, when it stops sleeping.
     Wake,
+    /// It eats a treat, even during a nap.
+    Treat,
+    /// It purrs where it is.
+    Pet,
 }
 
 /// One reaction, playing until a set time.

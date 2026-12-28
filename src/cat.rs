@@ -250,6 +250,26 @@ impl Cat {
         self.quiet = quiet;
     }
 
+    /// A treat interrupts a nap. A pet leaves a sleeping cat asleep.
+    pub fn give_attention(&mut self, treat: bool, now: Duration) {
+        if self.quiet {
+            return;
+        }
+        let (kind, animation) = if treat {
+            (Kind::Treat, self.animations.eat)
+        } else if self.is_asleep() {
+            (Kind::Pet, self.animations.sleep)
+        } else {
+            (Kind::Pet, anim::find("purr").unwrap_or(self.animations.sit))
+        };
+        self.reaction = Some(Reaction::start(
+            kind,
+            animation,
+            now,
+            Player::start(animation, now).length(),
+        ));
+    }
+
     /// Moves the cat on to `time`, in a bar `bar_width` art pixels wide, & says what should
     /// be in the bar.
     pub fn update(&mut self, time: Time, bar_width: u32) -> Scene {
@@ -359,8 +379,8 @@ impl Cat {
             Kind::LookUp => (self.animations.look_up, LOOK_UP_TIME),
             Kind::Flinch => (self.animations.flinch, FLINCH_TIME),
             Kind::PerkUp => (self.animations.perk_up, PERK_UP_TIME),
-            // Only the cat waking starts it, in `wake`.
-            Kind::Wake => return,
+            // These start outside the shell hooks.
+            Kind::Wake | Kind::Treat | Kind::Pet => return,
         };
         match &mut self.reaction {
             Some(reaction) if reaction.kind() == kind => reaction.extend(now, lasts),

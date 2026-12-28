@@ -40,6 +40,17 @@ impl Shared {
         {
             cat.set_quiet(current.quiet, now);
         }
+        // A new window starts with quiet, but never replays an old treat or pet.
+        if let Some(old) = &self.previous {
+            let treat = current.last_treat > old.last_treat;
+            let pet = current.last_pet > old.last_pet;
+            if treat || pet {
+                cat.give_attention(
+                    treat && (!pet || current.last_treat >= current.last_pet),
+                    now,
+                );
+            }
+        }
         self.previous = Some(current);
     }
 
@@ -61,6 +72,41 @@ mod tests {
             cat: Box::new(Cat::new(Schedule::default(), 7)?),
             clock: Clock::made_up(36000, 1),
         })
+    }
+
+    #[test]
+    fn both_windows_notice_a_treat_and_a_pet() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let mut windows = [
+            (Shared::new(folder.path().into()), window()?),
+            (Shared::new(folder.path().into()), window()?),
+        ];
+        for (shared, show) in &mut windows {
+            shared.check(show, Duration::ZERO);
+        }
+        for (step, treat) in [(1, true), (2, false)] {
+            state::update(folder.path(), |state| {
+                if treat {
+                    state::stamp(&mut state.last_treat)
+                } else {
+                    state::stamp(&mut state.last_pet)
+                }
+            })?;
+            let now = CHECK_EVERY * step;
+            for (shared, show) in &mut windows {
+                show.hear(&crate::cat::shell_event::ShellEvent::Typed, now);
+                shared.check(show, now);
+                assert_eq!(
+                    show.scene(now, 1000).pictures[0].animation,
+                    if treat && crate::anim::find("eat").is_some() {
+                        "eat"
+                    } else {
+                        "sit"
+                    }
+                );
+            }
+        }
+        Ok(())
     }
 
     #[test]

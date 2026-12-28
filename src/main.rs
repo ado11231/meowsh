@@ -21,6 +21,10 @@ enum Command {
     Doctor,
     /// Puts the cat to sleep in all windows.
     Quiet,
+    /// Gives the cat a treat.
+    Treat,
+    /// Pets the cat.
+    Pet,
     /// Ends quiet & wakes the cat.
     Come,
     /// Prints tab completion for bash or zsh.
@@ -90,6 +94,16 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         .cloned(),
                 );
             clap_complete::generate(generator, &mut command, "meowsh", &mut std::io::stdout());
+        }
+        Command::Treat | Command::Pet => {
+            let treat = matches!(cli.command, Command::Treat);
+            meowsh::store::state::update(&meowsh::store::data_folder()?, |state| {
+                meowsh::store::state::stamp(if treat {
+                    &mut state.last_treat
+                } else {
+                    &mut state.last_pet
+                });
+            })?;
         }
         Command::Quiet | Command::Come => {
             let quiet = matches!(cli.command, Command::Quiet);
