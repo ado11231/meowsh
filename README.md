@@ -49,6 +49,22 @@ meowsh install
 * `meowsh install` adds one line to your `.zshrc` for zsh. For bash it adds a line to `.bashrc` & your login file (`.bash_profile`, `.bash_login` or `.profile`).
 * Open a new terminal & the cat is there.
 
+## Commands
+
+* The new commands, tab completion & Warp fix are in the repo. For now, run `cargo install --path . --locked` from the repo to try them.
+* There is one cat. What you do in one window reaches the others too.
+
+| Command | What it does |
+| --- | --- |
+| `meowsh treat` | Gives the cat a treat, even during a nap. |
+| `meowsh pet` | Pets the cat. A sleeping cat stays asleep. |
+| `meowsh quiet` | Puts the cat to sleep & keeps it still in every window. |
+| `meowsh come` | Ends quiet & wakes the cat. |
+| `meowsh name mochi` | Lets you type `mochi` in place of `meowsh` in new windows. |
+
+* The cat sits for treats & pets until the art is ready. While quiet is on it stays still.
+* Pick a name with letters, numbers & dashes. Start with a letter or number. A command you already have keeps its name.
+
 ## Check the setup
 
 * Run `meowsh doctor` to check the terminal, pictures, shell & startup files.
@@ -79,7 +95,9 @@ cargo uninstall meowsh
 ## Privacy
 
 * Meowsh reads only what it needs: the first word of each command, whether it failed & how long it ran.
-* None of it is saved. There is no network & no account, so nothing leaves your machine.
+* Meowsh does not save what you type or what the shell prints.
+* `state.json` keeps the cat's name, quiet setting & the times of the last treat & pet. On macOS it lives in `~/Library/Application Support/meowsh/`.
+* There is no network & no account.
 
 ## License
 

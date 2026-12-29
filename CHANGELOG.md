@@ -5,8 +5,16 @@
 
 ## [Unreleased]
 
+### Added
+
+* Give the cat a treat, pet it, put it to sleep with `quiet` & wake it with `come`. All windows share one file. (#31, #32, #33, #34)
+* Give the cat a name to use in new windows. (#35)
+* Check your setup with `meowsh doctor` & add tab completion in bash or zsh. (#19, #20)
+
 ### Fixed
 
+* In bash, the cat sees the end of a command even when history skips it. (#43)
+* Keys typed while Meowsh checks for pictures reach the shell when pictures are off. (#44)
 * In Warp, Meowsh leaves the shell alone & says why there is no cat. (#30, #39)
 
 ## [0.2.0] - 2026-12-14
