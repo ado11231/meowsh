@@ -13,7 +13,7 @@ fn both_shells_can_load_completion_for_public_commands() -> anyhow::Result<()> {
         (
             "zsh",
             &["-f"][..],
-            "autoload -Uz compinit && compinit -D && eval \"$SCRIPT\" && [[ ${_comps[meowsh]} == _meowsh ]]",
+            "autoload -Uz compinit && compinit -D -i && eval \"$SCRIPT\" && [[ ${_comps[meowsh]} == _meowsh ]]",
         ),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_meowsh"))

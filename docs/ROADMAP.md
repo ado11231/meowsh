@@ -2,7 +2,7 @@
 
 * The order Meowsh gets built in.
 * A phase is complete only when its **Done when** line is true in kitty & in the VS Code terminal, on macOS.
-* Last updated December 14, 2026.
+* Last updated January 1, 2027.
 
 ## Contents
 
@@ -23,7 +23,7 @@
 | 3 | Animations from folders & a preview command | Done |
 | 4 | The cat's day & resting actions | Done |
 | 5 | Reactions | Done |
-| 6 | Commands: treat, pet, quiet, come, name | Planned |
+| 6 | Commands: treat, pet, quiet, come, name | In progress |
 | 7 | A public release | Planned |
 
 ```mermaid
@@ -133,10 +133,12 @@ flowchart LR
 
 ### Phase 6: Commands
 
-* `state.json` & how wrappers notice it changed.
+* The commands share `state.json`. Each window checks for changes.
 * `meowsh treat`, `meowsh pet`, `meowsh quiet`, `meowsh come`.
 * `meowsh name` & the name working as a command in new windows.
 
+* The commands have tests. Still to check in kitty & VS Code with two windows open.
+* The cat sits for a treat until `eat` & the bowl are drawn. See #36.
 * **Done when:** a command run in one window shows in every open window.
 
 ### Phase 7: Release

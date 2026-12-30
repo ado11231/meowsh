@@ -2,7 +2,7 @@
 
 * What Meowsh is & how the cat behaves.
 * How it is built: [ARCHITECTURE.md](ARCHITECTURE.md). How the cat is drawn: [ANIMATION.md](ANIMATION.md).
-* This describes the planned behavior. The day, resting & reactions are built. The commands come in v0.3. See [ROADMAP.md](ROADMAP.md#status).
+* This describes the planned behavior. The day, resting & reactions are built. The commands are in the repo. The cat sits for treats & pets until the art is ready. See [ROADMAP.md](ROADMAP.md#status).
 
 ## Contents
 
@@ -182,7 +182,7 @@ flowchart TD
 * `meowsh name mochi` names the cat Mochi.
 * In windows you open after that, `mochi` works in place of `meowsh`. For example, `mochi treat`.
 * `meowsh` always keeps working.
-* The name must be one word: letters, numbers & dashes.
+* The name must be one word: letters, numbers & dashes. Start with a letter or number.
 * If you already have a command with that name, Meowsh says so & does not add it.
 
 ## Install & Remove

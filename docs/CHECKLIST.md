@@ -85,6 +85,8 @@
 
 ## Not in v0.2
 
+* Since v0.2 the commands, doctor & tab completion are in the repo. Warp now keeps its own shell. See [ROADMAP.md](ROADMAP.md#status).
+
 * #16 Test on Linux. Needed for v1.0.
 * #17 Ghostty & WezTerm, #18 fish, #30 Warp.
 * #19 `meowsh doctor`, #20 shell completions, #23 live art preview.
