@@ -2,7 +2,7 @@
 
 * How Meowsh works inside & what every source file does or will do.
 * What the cat does: [DESIGN.md](DESIGN.md). How frames are made: [ANIMATION.md](ANIMATION.md). Order of work: [ROADMAP.md](ROADMAP.md).
-* Built so far: the wrapper, the startup scripts & install. The bar, the cat & the art are still plans. See [ROADMAP.md](ROADMAP.md#status).
+* Built so far: the wrapper, the startup scripts & install. The bar, the cat, its day, reactions & commands work too. See [ROADMAP.md](ROADMAP.md#status).
 
 ## Contents
 
@@ -169,9 +169,9 @@ flowchart TD
 ### Keeping The Bar Rows
 
 * Meowsh reads the window size. Say 40 rows.
-* It starts the shell in a PTY with 38 rows.
-* It tells the window that only rows 1 to 38 may scroll.
-* It draws the cat in rows 39 & 40.
+* It starts the shell in a PTY with 37 rows.
+* It tells the window that only rows 1 to 37 may scroll.
+* It draws the cat in rows 38 to 40.
 * Row 1 stays row 1, so nothing in the shell's output needs changing.
 
 ### Keeping The Bar Safe
@@ -209,7 +209,7 @@ flowchart TD
 | **Typing** | Any key from the keyboard. |
 | **A command starting** | The command mark, with the first word of the line. `claude` & `codex` count as coding agents. |
 | **Back at the prompt** | The prompt mark. Stopping a command with Ctrl C does not count as failing. `app` times the command from its command mark. |
-| **Full screen** | Meowsh keeps its own copy of the screen, which says so. |
+| **Full screen** | The filter sees the codes that switch screens. |
 
 * `term` reports these as plain facts. `app` turns them into shell events for the cat (`cat/shell_event.rs`).
 
@@ -217,15 +217,10 @@ flowchart TD
 
 * Lives in `src/cat/`. It never touches the terminal, files, or the real clock.
 
-```rust
-// the shape of it, not final code
-impl Cat {
-    pub fn update(&mut self, time: Time, notices: &[Notice]) -> Scene;
-}
-```
+* `Cat::hear` gets shell events. `set_quiet` & `give_attention` handle commands from the shared file.
+* `Cat::update` takes the time & bar width & returns a scene.
 
 * `Time` holds how long Meowsh has run & the time of day. Tests can make up any time.
-* `Notice` is something like `Typed`, `ProgramStarted`, `BackAtPrompt { failed }`, `Treat`, `Pet`, `Quiet`, `Come`.
 * `Scene` says what should be in the bar right now. See [What Is Shared](#what-is-shared).
 
 ### Modes
@@ -291,17 +286,18 @@ stateDiagram-v2
 ## How Commands Reach The Cat
 
 * A command such as `meowsh treat` changes `state.json` & exits.
-* Every open window checks a few times a second whether the file changed.
-* When it has, the window reads it & tells the cat.
+* Each window checks about four times a second. A window in the background catches up when you come back.
+* New windows pick up quiet right away & skip old treats & pets.
 * `quiet` is saved as on or off.
 * `treat` & `pet` save the time they were run. Each window reacts once to a newer time.
 
 ## How Meowsh Starts
 
-* `meowsh install` adds one line to `~/.zshrc` or `~/.bashrc`:
+* `meowsh install` adds a line to `.zshrc` in `ZDOTDIR` or your home folder. For bash it edits `.bashrc` & the first login file bash reads.
+* The zsh line looks like this.
 
 ```sh
-command -v meowsh >/dev/null && eval "$(meowsh init zsh)"
+if command -v meowsh >/dev/null 2>&1; then eval "$(meowsh init zsh)"; fi # meowsh
 ```
 
 ```mermaid
@@ -320,20 +316,22 @@ flowchart TD
     linkStyle default stroke:#c97d3a
 ```
 
+* Warp keeps its own shell. Meowsh prints a hint & skips the swap.
 * A shell knows it is inside Meowsh from `MEOWSH_TTY`, a setting that names Meowsh's PTY.
 * To check for pictures, Meowsh sends a tiny test picture & waits up to half a second for an OK.
+* If pictures are off & you already typed, Meowsh keeps a full size PTY to pass those keys on. Otherwise it starts the shell directly when pictures are off.
 * `meowsh start` & `meowsh init` are hidden helpers. You never type them.
 
 ## Where Data Is Stored
 
-* In the usual config & data folders for your system.
+* On macOS the data folder is `~/Library/Application Support/meowsh/`.
 
 | What | File | Holds |
 | --- | --- | --- |
-| Settings | `config.toml` in the config folder | Schedule times, bar height, how often each action comes up. Every value has a default. |
 | State | `state.json` in the data folder | The cat's name, quiet on or off & the time of the last treat & pet. |
 | Image hint | `image-hint-shown` in the data folder | If it exists, the hint was already shown once. VS Code shows its hint every time, so it does not use this file. |
 
+* Commands take turns with `state.lock` so two writes do not undo each other.
 * The state file is written in full to a new file, then swapped in, so a crash cannot leave it half written.
 
 ### Test Settings
@@ -388,7 +386,7 @@ meowsh/
 │   ├── cat/                day, actions, reactions, player, motion
 │   ├── art.rs              the art part: the pictures
 │   ├── art/                pixels & color
-│   ├── store/              state.json & config.toml
+│   ├── store/              state.json, its lock & the image hint
 │   ├── commands/           one file per command
 │   ├── shell.rs            the startup scripts that meowsh init prints
 │   └── shell/              the bash & zsh scripts
@@ -400,17 +398,18 @@ meowsh/
 | Crate | Used For |
 | --- | --- |
 | `portable-pty` | The PTY & the shell inside it. |
-| `vt100` | Meowsh's own copy of the screen. |
 | `vte` | Reading escape codes in the shell's output. |
 | `crossterm` | The size of the real window & switching keys to pass straight through. |
 | `signal-hook` | Noticing when the window is resized. |
 | `png` | Loading frames. |
 | `base64` | Packing pictures to send. |
 | `fast_image_resize` | Shrinking pictures for terminals that draw in the cells, such as VS Code. |
-| `clap` | Reading the command line. |
-| `serde`, `serde_json`, `toml` | The state & settings files & `anim.toml`. |
-| `directories` | Finding the config & data folders. |
+| `clap`, `clap_complete` | Reading the command line & making tab completion. |
+| `tempfile` | Writing a new copy of the state file. |
+| `flate2` | Packing the pixels before sending them. |
+| `serde`, `serde_json`, `toml` | The state file & `anim.toml`. |
+| `directories` | Finding the data folder. |
 | `jiff` | The time of day. |
 | `fastrand` | Random choices that tests can repeat. |
-| `libc` | Asking which program is in front. |
+| `libc` | Reading the terminal name & waiting for replies. |
 | `anyhow` | Errors. |
